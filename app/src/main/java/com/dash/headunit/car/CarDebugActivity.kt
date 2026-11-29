@@ -136,6 +136,24 @@ class CarDebugActivity : AppCompatActivity() {
             setOnClickListener { com.dash.headunit.diag.ClusterGaugesTest.setAll(this@CarDebugActivity, hide = false) }
         })
         root.addView(setRow)
+        root.addView(TextView(this).apply {
+            text = "Лампы (на стоянке): гасит на 30 с родные лампы ECO, габариты, ДХО, Старт-стоп " +
+                "и AUTO HOLD — проверка, можно ли собрать лампы в одном месте. Сфотографируйте " +
+                "приборку до, сразу после «гашу» и через 30 с. Потом лампы возвращаются по их " +
+                "фактическому состоянию. Отчёт — files/cluster/lamps_*.txt."
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(0, dp(12), 0, 0)
+        })
+        val lampsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        lampsRow.addView(Button(this).apply {
+            text = "Погасить лампы на 30 с"
+            setOnClickListener { com.dash.headunit.diag.ClusterGaugesTest.startLamps(this@CarDebugActivity) }
+        })
+        lampsRow.addView(Button(this).apply {
+            text = "Вернуть сейчас"
+            setOnClickListener { com.dash.headunit.diag.ClusterGaugesTest.restoreNow() }
+        })
+        root.addView(lampsRow)
 
         root.addView(TextView(this).apply {
             text = "GPS"

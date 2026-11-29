@@ -114,6 +114,15 @@ object ClusterPps {
     /** Режим движения по лампе приборки (a00d); null — неизвестно. */
     fun driveMode(): DriveMode? = synchronized(parser) { parser.driveMode(SystemClock.uptimeMillis()) }
 
+    /**
+     * Горит ли лампа приборки с номером [idx] (бит a00d = kzbLedName[idx],
+     * docs/research/cluster_lamps.md); null — карты ламп нет.
+     */
+    fun lampOn(idx: Int): Boolean? = synchronized(parser) { parser.lampOn(idx, SystemClock.uptimeMillis()) }
+
+    /** Битовая карта ламп a00d data[0..19] (копия) — для отчётов; null — нет. */
+    fun lampBits(): IntArray? = synchronized(parser) { parser.lampBits(SystemClock.uptimeMillis())?.copyOf() }
+
     /** Разобранное состояние одной строкой — для диагностики. */
     fun describe(): String = synchronized(parser) { parser.describe(SystemClock.uptimeMillis()) }
 
@@ -381,6 +390,9 @@ class ClusterParser {
 
     private var driveMode: DriveMode? = null
 
+    private var lampBits: IntArray? = null
+    private var lampAt = 0L
+
     private var instFuel: Float? = null
     private var instFuelAt = 0L
     private var driveModeAt = 0L
@@ -467,6 +479,10 @@ class ClusterParser {
                     else -> null
                 }
                 driveModeAt = now
+                if (bytes.size >= LAMP_BYTES) {
+                    lampBits = bytes.copyOfRange(0, LAMP_BYTES)
+                    lampAt = now
+                }
             }
             // Забортная температура — ровно как её считает сама приборка
             // (sva.cluster, RcMTopBottomAmbientTempUpdate, разбор 2026-10-30):
@@ -530,6 +546,16 @@ class ClusterParser {
     /** Режим движения (лампа приборки). */
     fun driveMode(now: Long): DriveMode? = driveMode?.takeIf { now - driveModeAt < STALE_MS }
 
+    /** Карта ламп a00d data[0..19]. */
+    fun lampBits(now: Long): IntArray? = lampBits?.takeIf { now - lampAt < STALE_MS }
+
+    /** Бит [idx] карты ламп (байт idx/8, бит idx%8 от младшего). */
+    fun lampOn(idx: Int, now: Long): Boolean? {
+        val bits = lampBits(now) ?: return null
+        if (idx !in 0 until LAMP_BYTES * 8) return null
+        return bits[idx / 8] and (1 shl (idx % 8)) != 0
+    }
+
     /** Давление в шинах, бар. */
     fun tires(now: Long): TirePressures? = tiresFromRaw(tireRaw(now))
 
@@ -550,6 +576,9 @@ class ClusterParser {
 
     companion object {
         private const val STALE_MS = 15 * 60_000L
+
+        /** a00d: sva.cluster берёт 20 байт битовой карты ламп (getIndicator(buf, 20)). */
+        private const val LAMP_BYTES = 20
         /** Скорость/обороты меняются быстро: при опросе раз в 10 с — три пропуска. */
         private const val LIVE_MS = 30_000L
         /** a000 молчит дольше — скорость/обороты берём из a5a5. */

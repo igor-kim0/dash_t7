@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.widget.Toast
+import com.dash.headunit.car.ClusterPps
 import com.dash.headunit.car.QnxLauncher
 import com.dash.headunit.car.UitData
 import java.io.File
@@ -105,6 +106,83 @@ object ClusterGaugesTest {
         }.start()
     }
 
+    /**
+     * Проба «погасить родные лампы» (docs/research/cluster_lamps.md, раздел
+     * «Можно ли погасить родную лампу», 2026-11-29). sva.cluster
+     * (RcMIndicatorStatus_update) пишет Indicator.LED_* только при смене бита
+     * a00d — значит, наш 0 должен держаться, пока лампа сама не переключится,
+     * и сам он его НЕ вернёт. Поэтому возврат — фактическим состоянием из
+     * карты a00d ([ClusterPps.lampOn]); нет карты — не пишем ничего.
+     * Только неаварийные лампы [PROBE_LAMPS]. Отчёт — files/cluster/lamps_*.txt.
+     */
+    fun startLamps(context: Context) {
+        if (running) return
+        running = true
+        val app = context.applicationContext
+        ClusterPps.start()
+        worker = Thread {
+            val verdict = try {
+                runLamps(app)
+            } catch (e: Throwable) {
+                Log.w(TAG, "lamps test", e)
+                "Лампы: ошибка ${e.javaClass.simpleName}: ${e.message}"
+            } finally {
+                running = false
+                worker = null
+            }
+            Log.i(TAG, verdict)
+            toast(app, verdict)
+        }.apply { start() }
+    }
+
+    private fun runLamps(app: Context): String {
+        val sb = StringBuilder("# cluster lamps test ").append(STAMP.format(Date())).append('\n')
+        val dir = File(app.getExternalFilesDir(null), "cluster").apply { mkdirs() }
+        val file = File(dir, "lamps_${FILE_STAMP.format(Date())}.txt")
+        if (!QnxLauncher.reachable()) {
+            file.writeText(sb.append("qconn: нет\n").toString())
+            return "Лампы: qconn не отвечает"
+        }
+        sb.append("\n== до\n").append(lampsLine())
+        val names = PROBE_LAMPS.map { it.second }
+        try {
+            toast(app, "Лампы: гашу ${names.size} шт. (~${names.size * UitData.RUN_S} с), " +
+                "фото сразу и через ${LAMPS_HOLD_MS / 1000} с")
+            val hide = names.map { "--setint=Indicator.$it#0" }
+            sb.append("\n== гашу\n").append(sh(hide))
+            sb.append("\n== сразу после\n").append(lampsLine())
+            try {
+                Thread.sleep(LAMPS_HOLD_MS)
+            } catch (e: InterruptedException) {
+                sb.append("\n(возврат по кнопке)\n")
+            }
+            sb.append("\n== перед возвратом\n").append(lampsLine())
+        } finally {
+            Thread.interrupted()
+            // Только по факту из a00d: sva.cluster сам не перепишет, а «1»
+            // вслепую зажгла бы лампу, которая не горит.
+            val restore = PROBE_LAMPS.mapNotNull { (idx, name) ->
+                ClusterPps.lampOn(idx)?.let { on -> "--setint=Indicator.$name#${if (on) 1 else 0}" }
+            }
+            sb.append("\n== возврат (${restore.size} из ${PROBE_LAMPS.size})\n")
+            if (restore.isNotEmpty()) sb.append(sh(restore))
+            else sb.append("карты ламп a00d нет — не пишу; лампы вернутся при своей смене или следующем запуске sva.cluster\n")
+            file.writeText(sb.toString())
+        }
+        return "Лампы: возвращено. Отчёт: ${file.name}"
+    }
+
+    private fun sh(args: List<String>): String =
+        QnxLauncher.sh("${UitData.ENV}\n${UitData.runs(args)}\necho '(конец)'", UitData.timeoutMs(args.size))
+            ?: "(нет sh на QNX)\n"
+
+    private fun lampsLine(): String {
+        val bits = ClusterPps.lampBits() ?: return "a00d: нет карты\n"
+        val hex = bits.joinToString(" ") { "%02x".format(it) }
+        val on = PROBE_LAMPS.joinToString(", ") { (idx, name) -> "$name=${if (ClusterPps.lampOn(idx) == true) 1 else 0}" }
+        return "a00d: $hex\n$on\n"
+    }
+
     /** Вернуть шкалы, не дожидаясь [HOLD_MS]. */
     fun restoreNow() {
         worker?.interrupt()
@@ -156,5 +234,15 @@ object ClusterGaugesTest {
     private val STAMP = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US)
     private val FILE_STAMP = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
     private const val HOLD_MS = 30_000L
+    private const val LAMPS_HOLD_MS = 30_000L
+
+    /** Неаварийные лампы для пробы: номер бита a00d (kzbLedName) → ключ модели. */
+    private val PROBE_LAMPS = listOf(
+        61 to "LED_DrivingModeECO",
+        2 to "LED_Position",
+        8 to "LED_Daytime-Green",
+        36 to "LED_StartStop-Green",
+        20 to "LED_AVH-Green"
+    )
     private const val TAG = "ClusterGaugesTest"
 }
