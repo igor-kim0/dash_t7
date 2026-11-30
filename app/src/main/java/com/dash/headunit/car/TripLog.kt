@@ -46,7 +46,11 @@ object TripLog {
     fun init(context: Context) {
         if (app != null) return
         val a = context.applicationContext
-        enabled = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, false)
+        // Переключатель убран с экрана диагностики (2026-11-30) — лог всегда
+        // выключен; старый флаг стираем, чтобы не писал без возможности выключить.
+        val prefs = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_ON)) prefs.edit().remove(KEY_ON).apply()
+        enabled = false
         app = a
     }
 
