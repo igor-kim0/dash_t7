@@ -35,6 +35,14 @@ internal fun gearIndex(raw: Int?): Int = when (raw) {
 }
 
 /**
+ * Сырое значение (4,26), которого нет в карте [gearIndex] (напр. ручной
+ * режим M — код пока неизвестен): показываем его как «?N», чтобы узнать
+ * с ГУ. null — значение известно или не прочитано.
+ */
+internal fun gearUnknownRaw(raw: Int?): Int? =
+    raw?.takeIf { it >= 0 && gearIndex(it) < 0 }
+
+/**
  * Виджет «Спидометр»: скорость крупно и обороты (×1000) мельче — в одну
  * строку по базовой линии; внизу блока ряд селектора R N P 1–7 — текущая
  * подсвечена крупно (R жёлтая, N синяя, P зелёная, цифры белые).
@@ -54,6 +62,8 @@ class SpeedWidgetView(
     private val speedValue = TextView(context)
     private val rpmValue = TextView(context)
     private val gearCells = mutableListOf<TextView>()
+    /** «?N» — сырое значение селектора вне карты (см. [gearUnknownRaw]). */
+    private val unknownCell = TextView(context)
 
     init {
         orientation = VERTICAL
@@ -115,6 +125,13 @@ class SpeedWidgetView(
             gearCells.add(cell)
             gearRow.addView(cell, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         }
+        unknownCell.apply {
+            gravity = Gravity.CENTER
+            setTextColor(theme.secondaryText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, GEAR_SMALL_SP)
+            visibility = GONE
+        }
+        gearRow.addView(unknownCell, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(gearRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         setOnClickListener { CarHub.refresh() }
@@ -130,6 +147,7 @@ class SpeedWidgetView(
     private var shownSpeed: String? = null
     private var shownRpm: String? = null
     private var shownGear = Int.MIN_VALUE
+    private var shownUnknown: Int? = null
 
     private fun render() {
         val d = CarHub.data ?: DemoData.car()
@@ -142,6 +160,13 @@ class SpeedWidgetView(
         if (rpm != shownRpm) {
             shownRpm = rpm
             rpmValue.text = rpm
+        }
+
+        val unknown = gearUnknownRaw(d.gearRaw)
+        if (unknown != shownUnknown) {
+            shownUnknown = unknown
+            unknownCell.text = unknown?.let { "?$it" }
+            unknownCell.visibility = if (unknown != null) VISIBLE else GONE
         }
 
         val current = gearIndex(d.gearRaw)

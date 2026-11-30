@@ -16,6 +16,7 @@ import com.dash.headunit.car.CoolantCalibration
 import com.dash.headunit.widgets.engineTempColor
 import com.dash.headunit.widgets.fuelLevelColor
 import com.dash.headunit.widgets.gearIndex
+import com.dash.headunit.widgets.gearUnknownRaw
 
 /**
  * Тема приборки «Audi R8» (дисплей 1, 1920×720, страница «Карты»), современный
@@ -434,7 +435,15 @@ class R8Cluster(private val view: ClusterGuidanceView) {
         val baseline = cy + r * 0.10f + speedText.textSize * 0.32f
         c.drawText(speed?.toString() ?: "--", cx, baseline, speedText)
 
-        val gi = gearIndex(CarHub.data?.gearRaw)
+        val gearRaw = CarHub.data?.gearRaw
+        val gi = gearIndex(gearRaw)
+        val unknownGear = gearUnknownRaw(gearRaw)
+        if (gi < 0 && unknownGear != null) {
+            // Код вне карты (ручной режим?) — показать сырое, чтобы узнать с ГУ.
+            label.color = grey
+            label.textSize = r * 0.10f
+            c.drawText("?$unknownGear", cx, cy + r * 0.34f, label)
+        }
         if (gi >= 0) {
             val gear = GEARS[gi]
             val drive = gi >= 3

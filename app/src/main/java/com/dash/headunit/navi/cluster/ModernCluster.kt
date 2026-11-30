@@ -21,6 +21,7 @@ import com.dash.headunit.car.ClusterPps
 import com.dash.headunit.car.CoolantCalibration
 import com.dash.headunit.car.DriveMode
 import com.dash.headunit.widgets.gearIndex
+import com.dash.headunit.widgets.gearUnknownRaw
 import java.util.Locale
 
 /**
@@ -595,8 +596,16 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
         stroke.strokeWidth = 2f * s
         c.drawLine(cx - 90f * s, top + 50f * s, cx + 90f * s, top + 50f * s, stroke)
 
-        val gi = gearIndex(CarHub.data?.gearRaw)
-        if (gi < 0) return
+        val raw = CarHub.data?.gearRaw
+        val gi = gearIndex(raw)
+        if (gi < 0) {
+            // Код вне карты (ручной режим?) — показать сырое, чтобы узнать с ГУ.
+            val unknown = gearUnknownRaw(raw) ?: return
+            bold.textSize = 48f * s
+            bold.color = Color.argb(170, 255, 255, 255)
+            c.drawText("?$unknown", cx, top + 112f * s, bold)
+            return
+        }
         val label = GEARS[gi]
         val drive = gi >= 3
         bold.textSize = 80f * s
