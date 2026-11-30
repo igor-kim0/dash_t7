@@ -44,6 +44,7 @@ object ElmScanner {
         MEDIUM("скан DID: средний"),
         FULL("скан DID: полный"),
         RECORD("запись"),
+        GEARBOX("температура КПП"),
     }
 
     /** Канал команд к адаптеру; null — сокет умер. */
@@ -107,6 +108,17 @@ object ElmScanner {
     /** Есть задача — hub прерывает круг опроса, не дожидаясь конца. */
     internal val hasPending: Boolean get() = pending != null
 
+    // ---------- температура КПП ----------
+
+    /** Ответ блока КПП: последние байты данных (без 62 + DID) и время. */
+    class Reading(val ecu: Ecu, val cmd: String, val bytes: List<Int>, val at: Long)
+
+    /**
+     * Живые ответы режима [Mode.GEARBOX]: ключ «tx команда» (напр. «703 220A7D»).
+     * Экран диагностики ищет в них значение из Car Scanner.
+     */
+    val gearbox: MutableMap<String, Reading> = java.util.concurrent.ConcurrentHashMap()
+
     // ---------- известные блоки и DID ----------
 
     /** Блоки, найденные поиском, или (если поиска не было) известные по Tiggo 7. */
@@ -153,6 +165,7 @@ object ElmScanner {
                         Mode.DISCOVER -> s.discover()
                         Mode.QUICK, Mode.MEDIUM, Mode.FULL -> s.sweep(req.mode, req.ecus.ifEmpty { ecus(context) })
                         Mode.RECORD -> s.record()
+                        Mode.GEARBOX -> s.gearbox()
                     }
                 } catch (e: SocketDead) {
                     false
@@ -350,6 +363,42 @@ object ElmScanner {
             return pages.toList()
         }
 
+        // ---------- температура КПП ----------
+
+        /** По кругу опрашивать блоки КПП, ответы — в [gearbox] (и в файл). */
+        fun gearbox(): Boolean {
+            cmd("ATST32")
+            gearbox.clear()
+            val plan = gearboxPlan(context)
+            note("температура КПП: " + plan.joinToString("; ") { (e, c) -> "${e.title}: ${c.joinToString(" ")}" })
+            var rounds = 0
+            val started = SystemClock.uptimeMillis()
+            while (!stopped()) {
+                for ((e, cmds) in plan) {
+                    var silent = 0
+                    for (c in cmds) {
+                        if (stopped()) break
+                        val m = ask(e, c).firstOrNull()?.data
+                        val echo = c.chunked(2).drop(1).map { it.toInt(16) }
+                        val okSid = c.take(2).toInt(16) + 0x40
+                        if (m == null) {
+                            if (++silent >= 3) break // блок молчит — не тратим круг
+                            continue
+                        }
+                        silent = 0
+                        if (m.size > echo.size + 1 && m[0] == okSid && m.subList(1, 1 + echo.size) == echo) {
+                            gearbox["${e.tx} $c"] = Reading(e, c, m.drop(1 + echo.size), SystemClock.uptimeMillis())
+                        }
+                    }
+                }
+                rounds++
+                status = "температура КПП: круг $rounds, ответов ${gearbox.size}"
+                if (SystemClock.uptimeMillis() - started > RECORD_MAX_MS) break
+            }
+            status = "температура КПП: остановлено, кругов $rounds"
+            return true
+        }
+
         // ---------- запись ----------
 
         fun record(): Boolean {
@@ -388,7 +437,18 @@ object ElmScanner {
         }
     }
 
-    // ---------- файлы ----------
+    // ---------- температура КПП ----------
+
+    /** Где искать: DCT (703, страница 0Axx — Car Scanner) и КПП по OBD (7E1). */
+    private fun gearboxPlan(context: Context): List<Pair<Ecu, List<String>>> {
+        val known = knownDids(context)
+        return GEARBOX_ECUS.map { e ->
+            val cmds = LinkedHashSet<String>()
+            GEARBOX_EXTRA[e]?.let(cmds::addAll)
+            known[e]?.forEach { cmds += "22%04X".format(it) }
+            e to cmds.toList()
+        }
+    }
 
     private fun ecusFile(ctx: Context) = File(File(ctx.getExternalFilesDir(null), DIR), "ecus.txt")
     private fun foundFile(ctx: Context) = File(File(ctx.getExternalFilesDir(null), DIR), "found_dids.txt")
@@ -457,6 +517,14 @@ object ElmScanner {
     private val INTERESTING_NRC = NRC_NAMES.keys
 
     private val ECM = Ecu("7E0", "7E8")
+
+    private val GEARBOX_ECUS = listOf(Ecu("703", "713"), Ecu("7E1", "7E9"))
+
+    /**
+     * Кандидаты не из лога Car Scanner: 7E1 222002 (таблица ddd.csv, «масло DCT»,
+     * A−40), 7E1 0105 (КПП отвечает на OBD-запрос ОЖ своим значением).
+     */
+    private val GEARBOX_EXTRA = mapOf(Ecu("7E1", "7E9") to listOf("0105", "222002"))
 
     /** Основные PID режима 01 в записи — опорные величины для сопоставления. */
     private val RECORD_PIDS = listOf("010C", "010D", "0104", "0105", "010E", "0111", "010B", "010F")
