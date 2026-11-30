@@ -45,6 +45,7 @@ object ElmScanner {
         FULL("скан DID: полный"),
         RECORD("запись"),
         GEARBOX("температура КПП"),
+        HVAC("заслонки климата"),
     }
 
     /** Канал команд к адаптеру; null — сокет умер. */
@@ -114,10 +115,11 @@ object ElmScanner {
     class Reading(val ecu: Ecu, val cmd: String, val bytes: List<Int>, val at: Long)
 
     /**
-     * Живые ответы режима [Mode.GEARBOX]: ключ «tx команда» (напр. «703 220A7D»).
-     * Экран диагностики ищет в них значение из Car Scanner.
+     * Живые ответы режимов [Mode.GEARBOX] / [Mode.HVAC]: ключ «tx команда»
+     * (напр. «703 220A7D»). Экран диагностики ищет в них значение из Car Scanner.
+     * Очищается при старте режима.
      */
-    val gearbox: MutableMap<String, Reading> = java.util.concurrent.ConcurrentHashMap()
+    val live: MutableMap<String, Reading> = java.util.concurrent.ConcurrentHashMap()
 
     // ---------- известные блоки и DID ----------
 
@@ -150,6 +152,7 @@ object ElmScanner {
         val file = File(dir, "obd_${req.mode.name.lowercase()}_$stamp.txt")
         lastFile = file
         running = req.mode
+        if (req.mode == Mode.GEARBOX || req.mode == Mode.HVAC) live.clear()
         stopRequested = false
         marks = 0
         markText = null
@@ -165,7 +168,8 @@ object ElmScanner {
                         Mode.DISCOVER -> s.discover()
                         Mode.QUICK, Mode.MEDIUM, Mode.FULL -> s.sweep(req.mode, req.ecus.ifEmpty { ecus(context) })
                         Mode.RECORD -> s.record()
-                        Mode.GEARBOX -> s.gearbox()
+                        Mode.GEARBOX -> s.livePoll(req.mode, gearboxPlan(context))
+                        Mode.HVAC -> s.hvac()
                     }
                 } catch (e: SocketDead) {
                     false
@@ -365,12 +369,14 @@ object ElmScanner {
 
         // ---------- температура КПП ----------
 
-        /** По кругу опрашивать блоки КПП, ответы — в [gearbox] (и в файл). */
-        fun gearbox(): Boolean {
+        /** По кругу опрашивать [plan], ответы — в [live] (и в файл). */
+        fun livePoll(mode: Mode, plan: List<Pair<Ecu, List<String>>>): Boolean {
             cmd("ATST32")
-            gearbox.clear()
-            val plan = gearboxPlan(context)
-            note("температура КПП: " + plan.joinToString("; ") { (e, c) -> "${e.title}: ${c.joinToString(" ")}" })
+            if (plan.none { it.second.isNotEmpty() }) {
+                status = "${mode.title}: блоки не ответили ни на один запрос"
+                return true
+            }
+            note("${mode.title}: " + plan.joinToString("; ") { (e, c) -> "${e.title}: ${c.joinToString(" ")}" })
             var rounds = 0
             val started = SystemClock.uptimeMillis()
             while (!stopped()) {
@@ -378,25 +384,64 @@ object ElmScanner {
                     var silent = 0
                     for (c in cmds) {
                         if (stopped()) break
-                        val m = ask(e, c).firstOrNull()?.data
-                        val echo = c.chunked(2).drop(1).map { it.toInt(16) }
-                        val okSid = c.take(2).toInt(16) + 0x40
-                        if (m == null) {
+                        val data = askData(e, c)
+                        if (data == null) {
                             if (++silent >= 3) break // блок молчит — не тратим круг
                             continue
                         }
                         silent = 0
-                        if (m.size > echo.size + 1 && m[0] == okSid && m.subList(1, 1 + echo.size) == echo) {
-                            gearbox["${e.tx} $c"] = Reading(e, c, m.drop(1 + echo.size), SystemClock.uptimeMillis())
-                        }
+                        if (data.isNotEmpty()) live["${e.tx} $c"] = Reading(e, c, data, SystemClock.uptimeMillis())
                     }
                 }
                 rounds++
-                status = "температура КПП: круг $rounds, ответов ${gearbox.size}"
+                status = "${mode.title}: круг $rounds, ответов ${live.size}"
                 if (SystemClock.uptimeMillis() - started > RECORD_MAX_MS) break
             }
-            status = "температура КПП: остановлено, кругов $rounds"
+            status = "${mode.title}: остановлено, кругов $rounds"
             return true
+        }
+
+        /**
+         * Данные положительного ответа на [c] (без SID+0x40 и эха); пусто —
+         * блок ответил, но отказом / не тем; null — молчит.
+         */
+        fun askData(e: Ecu, c: String): List<Int>? {
+            val m = ask(e, c).firstOrNull()?.data ?: return null
+            val echo = c.chunked(2).drop(1).map { it.toInt(16) }
+            val okSid = c.take(2).toInt(16) + 0x40
+            return if (m.size > echo.size + 1 && m[0] == okSid && m.subList(1, 1 + echo.size) == echo)
+                m.drop(1 + echo.size) else emptyList()
+        }
+
+        /**
+         * Заслонки климата: сначала пройти страницы [HVAC_PAGES] блока климата
+         * (какие DID отвечают), затем опрашивать по кругу найденные + известные.
+         */
+        fun hvac(): Boolean {
+            cmd("ATST32")
+            val cmds = LinkedHashSet<String>()
+            knownDids(context)[HVAC_ECU]?.forEach { cmds += "22%04X".format(it) }
+            val total = HVAC_PAGES.size * 256
+            var done = 0
+            var silent = 0
+            page@ for (page in HVAC_PAGES) for (lo in 0..0xFF) {
+                if (stopped()) return true.also { status = "${Mode.HVAC.title}: остановлено при поиске" }
+                val did = (page shl 8) or lo
+                if (done % 16 == 0) status = "${Mode.HVAC.title}: ищу DID блока ${HVAC_ECU.title} — %04X (%d %%), найдено %d"
+                    .format(did, done * 100 / total, cmds.size)
+                done++
+                val data = askData(HVAC_ECU, "22%04X".format(did))
+                if (data == null) {
+                    if (++silent >= SILENT_LIMIT && ask(HVAC_ECU, "3E00").isEmpty()) {
+                        note("блок ${HVAC_ECU.title} не отвечает — поиск прерван на %04X".format(did))
+                        break@page
+                    }
+                    continue
+                }
+                silent = 0
+                if (data.isNotEmpty()) cmds += "22%04X".format(did)
+            }
+            return livePoll(Mode.HVAC, listOf(HVAC_ECU to cmds.toList()))
         }
 
         // ---------- запись ----------
@@ -517,6 +562,10 @@ object ElmScanner {
     private val INTERESTING_NRC = NRC_NAMES.keys
 
     private val ECM = Ecu("7E0", "7E8")
+
+    /** Блок климата (Car Scanner читает у него 68xx) и страницы для поиска DID. */
+    private val HVAC_ECU = Ecu("74B", "75B")
+    private val HVAC_PAGES = listOf(0x68)
 
     private val GEARBOX_ECUS = listOf(Ecu("703", "713"), Ecu("7E1", "7E9"))
 

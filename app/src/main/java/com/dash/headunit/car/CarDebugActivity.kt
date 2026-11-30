@@ -14,13 +14,14 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.dash.headunit.diag.ClusterGaugesTest
 import com.dash.headunit.elm.ElmScanner
-import com.dash.headunit.elm.GearboxTempSearch
+import com.dash.headunit.elm.ValueSearch
 import java.util.Locale
 
 /**
  * Экран диагностики (кнопка в колонке дашборда): тест приборки «Спрятать всё» /
- * «Показать всё» ([ClusterGaugesTest.setAll]) и поиск температуры КПП по OBD
- * ([ElmScanner.Mode.GEARBOX] + [GearboxTempSearch]).
+ * «Показать всё» ([ClusterGaugesTest.setAll]) и поиск по OBD (сверка с Car Scanner,
+ * [ValueSearch]): температура КПП ([ElmScanner.Mode.GEARBOX]) и положение
+ * заслонок климата ([ElmScanner.Mode.HVAC]).
  * Прежние пробы (лог поездок, вид приборки, шкалы/лампы на 30 с, GPS,
  * шины, яркость, радио) убраны — их классы и история в git.
  */
@@ -55,59 +56,80 @@ class CarDebugActivity : AppCompatActivity() {
             setOnClickListener { ClusterGaugesTest.setAll(this@CarDebugActivity, hide = false) }
         })
         root.addView(row)
-        addGearbox(root)
+        sections += addSearch(root, GEARBOX)
+        sections += addSearch(root, HVAC)
         setContentView(android.widget.ScrollView(this).apply { addView(root) })
     }
 
-    // ---------- OBD: температура КПП ----------
+    // ---------- OBD: поиск величины по значению из Car Scanner ----------
 
+    /** Описание секции поиска. */
+    private class SearchSpec(
+        val title: String,
+        val about: String,
+        val mode: ElmScanner.Mode,
+        val search: ValueSearch,
+        val unit: String,
+        /** Префиксы ключей [ElmScanner.live] этой секции («703 », «7E1 »). */
+        val prefixes: List<String>,
+        /** Известные варианты: ключ ответа, подпись, формула. */
+        val known: List<Triple<String, String, (List<Int>) -> Double?>> = emptyList(),
+        /** Показывать сырые ответы (когда известных вариантов нет). */
+        val raw: Boolean = false,
+    )
+
+    private class Section(val spec: SearchSpec, val status: TextView, val known: TextView, val result: TextView)
+
+    private val sections = ArrayList<Section>()
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var gbStatus: TextView
-    private lateinit var gbKnown: TextView
-    private lateinit var gbResult: TextView
-    private val gbTick = object : Runnable {
+    private val tick = object : Runnable {
         override fun run() {
-            renderGearbox()
+            sections.forEach(::render)
             handler.postDelayed(this, 1000)
         }
     }
 
-    private fun addGearbox(root: LinearLayout) {
+    private fun addSearch(root: LinearLayout, spec: SearchSpec): Section {
         root.addView(TextView(this).apply {
-            text = "OBD: температура КПП"
+            text = spec.title
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             setPadding(0, dp(24), 0, 0)
         })
         root.addView(TextView(this).apply {
-            text = "Опрос по кругу блоков КПП через ELM: DCT 703 (все DID страницы 0Axx из лога " +
-                "Car Scanner) и 7E1 (222002, 0105). Введите, что сейчас показывает Car Scanner, и " +
-                "нажмите «Сверить» — останутся DID, совпавшие (±${GearboxTempSearch.TOLERANCE.toInt()} °C) " +
-                "во всех сверках. Сверяйте 2–3 раза при разной температуре (холодная / после поездки). " +
-                "Car Scanner и наш опрос не работают одновременно на одном адаптере — значение " +
-                "запишите заранее. Лог — files/obd_scan/obd_gearbox_*.txt."
+            text = spec.about + " Введите, что сейчас показывает Car Scanner, и нажмите «Сверить» — " +
+                "останутся параметры, совпавшие (±${fmt(spec.search.tolerance)} ${spec.unit}) во всех " +
+                "сверках. Сверяйте 2–3 раза при разных значениях. Car Scanner и наш опрос не работают " +
+                "одновременно на одном адаптере — значение запишите заранее. " +
+                "Лог — files/obd_scan/obd_${spec.mode.name.lowercase()}_*.txt."
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setPadding(0, dp(8), 0, 0)
         })
         val run = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         run.addView(Button(this).apply {
             text = "Запустить опрос"
-            setOnClickListener { ElmScanner.request(this@CarDebugActivity, ElmScanner.Mode.GEARBOX) }
+            setOnClickListener { ElmScanner.request(this@CarDebugActivity, spec.mode) }
         })
         run.addView(Button(this).apply {
             text = "Остановить"
             setOnClickListener { ElmScanner.stop() }
         })
         root.addView(run)
-        gbStatus = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) }
-        root.addView(gbStatus)
-        gbKnown = TextView(this).apply {
+        val status = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) }
+        root.addView(status)
+        val known = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setPadding(0, dp(8), 0, 0)
         }
-        root.addView(gbKnown)
+        root.addView(known)
 
+        val result = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+        }
+        val section = Section(spec, status, known, result)
         val input = EditText(this).apply {
-            hint = "°C в Car Scanner"
+            hint = "${spec.unit} в Car Scanner"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or
                 InputType.TYPE_NUMBER_FLAG_DECIMAL
             minEms = 6
@@ -119,78 +141,85 @@ class CarDebugActivity : AppCompatActivity() {
             setOnClickListener {
                 val t = input.text.toString().replace(',', '.').toDoubleOrNull()
                 if (t == null) {
-                    gbResult.text = "Введите число, напр. 45 или -3,5"
+                    result.text = "Введите число, напр. 45 или 12,5"
                     return@setOnClickListener
                 }
-                val fresh = freshReadings()
+                val fresh = freshReadings(spec)
                 if (fresh.isEmpty()) {
-                    gbResult.text = "Нет свежих ответов КПП — запустите опрос (ELM подключён, зажигание включено)"
+                    result.text = "Нет свежих ответов — запустите опрос (ELM подключён, зажигание включено)"
                     return@setOnClickListener
                 }
-                GearboxTempSearch.check(fresh, t)
+                spec.search.check(fresh, t)
                 input.text.clear()
-                renderGearbox()
+                render(section)
             }
         })
         checkRow.addView(Button(this).apply {
             text = "Сбросить сверки"
             setOnClickListener {
-                GearboxTempSearch.reset()
-                renderGearbox()
+                spec.search.reset()
+                render(section)
             }
         })
         root.addView(checkRow)
-        gbResult = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.MONOSPACE
-            setTextIsSelectable(true)
-        }
-        root.addView(gbResult)
+        root.addView(result)
+        return section
     }
 
-    /** Ответы не старше [FRESH_MS] — для сверки. */
-    private fun freshReadings(): Map<String, List<Int>> {
+    /** Ответы этой секции не старше [FRESH_MS]. */
+    private fun freshReadings(spec: SearchSpec): Map<String, List<Int>> {
         val now = SystemClock.uptimeMillis()
-        return ElmScanner.gearbox.filterValues { now - it.at < FRESH_MS }.mapValues { it.value.bytes }
+        return ElmScanner.live.filter { (k, r) -> spec.prefixes.any(k::startsWith) && now - r.at < FRESH_MS }
+            .mapValues { it.value.bytes }
     }
 
-    private fun renderGearbox() {
-        if (!::gbStatus.isInitialized) return
-        gbStatus.text = ElmScanner.status
+    private fun render(sec: Section) {
+        val spec = sec.spec
+        sec.status.text = if (ElmScanner.running == spec.mode || ElmScanner.status.startsWith(spec.mode.title))
+            ElmScanner.status else "не запущен"
         val now = SystemClock.uptimeMillis()
-        val r = ElmScanner.gearbox
-        gbKnown.text = KNOWN.joinToString("\n") { (key, label, f) ->
-            val rd = r[key]
+        val live = ElmScanner.live
+        sec.known.text = spec.known.joinToString("\n") { (key, label, f) ->
+            val rd = live[key]
             val v = rd?.bytes?.let(f)
             val age = rd?.let { (now - it.at) / 1000 }
-            "$label: " + (if (v == null) "—" else "%.1f °C".format(Locale.US, v) + if (age != null && age > 5) " (${age} с назад)" else "")
+            "$label: " + (if (v == null) "—" else "${fmt(v)} ${spec.unit}" +
+                if (age != null && age > 5) " (${age} с назад)" else "")
         }
-        val survivors = GearboxTempSearch.survivors
-        if (survivors == null) {
-            gbResult.text = "Сверок нет. Ответов КПП: ${r.size}."
-            return
-        }
-        val values = GearboxTempSearch.values(freshReadings())
+        sec.known.visibility = if (spec.known.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
         val sb = StringBuilder()
-        sb.append("Сверки: ").append(GearboxTempSearch.checks.joinToString(" → ") {
-            "%.1f °C (%d)".format(Locale.US, it.first, it.second)
-        }).append('\n')
-        sb.append("Осталось кандидатов: ${survivors.size}\n")
-        survivors.sortedBy { it.toString() }.take(MAX_SHOWN).forEach { c ->
-            val v = values[c]
-            sb.append("$c = ").append(if (v == null) "—" else "%.1f".format(Locale.US, v)).append('\n')
+        val survivors = spec.search.survivors
+        if (survivors == null) {
+            sb.append("Сверок нет.\n")
+        } else {
+            val values = spec.search.values(freshReadings(spec))
+            sb.append("Сверки: ").append(spec.search.checks.joinToString(" → ") {
+                "${fmt(it.first)} ${spec.unit} (${it.second})"
+            }).append('\n')
+            sb.append("Осталось кандидатов: ${survivors.size}\n")
+            survivors.sortedBy { it.toString() }.take(MAX_SHOWN).forEach { c ->
+                sb.append("$c = ").append(values[c]?.let(::fmt) ?: "—").append('\n')
+            }
+            if (survivors.size > MAX_SHOWN) sb.append("… ещё ${survivors.size - MAX_SHOWN}\n")
         }
-        if (survivors.size > MAX_SHOWN) sb.append("… ещё ${survivors.size - MAX_SHOWN}")
-        gbResult.text = sb
+        if (spec.raw) {
+            val fresh = live.filterKeys { k -> spec.prefixes.any(k::startsWith) }
+            sb.append("\nОтветы (${fresh.size}), байты hex:\n")
+            fresh.keys.sorted().forEach { k ->
+                sb.append(k).append(": ").append(fresh.getValue(k).bytes.joinToString(" ") { "%02X".format(it) })
+                    .append('\n')
+            }
+        }
+        sec.result.text = sb
     }
 
     override fun onResume() {
         super.onResume()
-        handler.post(gbTick)
+        handler.post(tick)
     }
 
     override fun onPause() {
-        handler.removeCallbacks(gbTick)
+        handler.removeCallbacks(tick)
         super.onPause()
     }
 
@@ -203,16 +232,38 @@ class CarDebugActivity : AppCompatActivity() {
         const val FRESH_MS = 10_000L
         const val MAX_SHOWN = 40
 
-        private fun s16(b: List<Int>): Double? =
-            if (b.size < 2) null else ((b[0] shl 8) or b[1]).let { if (it >= 0x8000) it - 0x10000 else it } / 2.0
+        fun fmt(v: Double): String = "%.1f".format(Locale.US, v).removeSuffix(".0")
 
-        /** Известные варианты: ключ ответа, подпись, формула. */
-        val KNOWN: List<Triple<String, String, (List<Int>) -> Double?>> = listOf(
-            Triple("703 220A7D", "Масло DCT (703 220A7D, AB/2)", ::s16),
-            Triple("703 220A7B", "Сцепление 1 (703 220A7B, AB/2)", ::s16),
-            Triple("703 220A7C", "Сцепление 2 (703 220A7C, AB/2)", ::s16),
-            Triple("7E1 222002", "Масло DCT? (7E1 222002, A−40)", { b -> b.firstOrNull()?.let { it - 40.0 } }),
-            Triple("7E1 0105", "ОЖ от КПП (7E1 0105, A−40)", { b -> b.firstOrNull()?.let { it - 40.0 } }),
+        private fun s16half(b: List<Int>): Double? =
+            if (b.size < 2) null else ValueSearch.signed16(b[0], b[1]) / 2.0
+
+        val GEARBOX = SearchSpec(
+            title = "OBD: температура КПП",
+            about = "Опрос по кругу блоков КПП через ELM: DCT 703 (все DID страницы 0Axx из лога " +
+                "Car Scanner) и 7E1 (222002, 0105).",
+            mode = ElmScanner.Mode.GEARBOX,
+            search = ValueSearch.GEARBOX,
+            unit = "°C",
+            prefixes = listOf("703 ", "7E1 "),
+            known = listOf(
+                Triple("703 220A7D", "Масло DCT (703 220A7D, AB/2)", ::s16half),
+                Triple("703 220A7B", "Сцепление 1 (703 220A7B, AB/2)", ::s16half),
+                Triple("703 220A7C", "Сцепление 2 (703 220A7C, AB/2)", ::s16half),
+                Triple("7E1 222002", "Масло DCT? (7E1 222002, A−40)", { b -> b.firstOrNull()?.let { it - 40.0 } }),
+                Triple("7E1 0105", "ОЖ от КПП (7E1 0105, A−40)", { b -> b.firstOrNull()?.let { it - 40.0 } }),
+            ),
+        )
+
+        val HVAC = SearchSpec(
+            title = "OBD: заслонки климата",
+            about = "Блок климата 74B→75B: сначала поиск отвечающих DID на странице 68xx (~1–2 мин), " +
+                "затем опрос их по кругу. Ниже — сырые ответы: двигайте заслонку (режим обдува, " +
+                "температура, рециркуляция) и смотрите, какие байты меняются.",
+            mode = ElmScanner.Mode.HVAC,
+            search = ValueSearch.HVAC_FLAPS,
+            unit = "%",
+            prefixes = listOf("74B "),
+            raw = true,
         )
     }
 }
