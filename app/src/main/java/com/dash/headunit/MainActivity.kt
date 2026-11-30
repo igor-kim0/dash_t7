@@ -321,6 +321,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         WheelKeys.onAliceRequest = wheelAliceHook
+        NaviAccessibilityService.onSearchFocus = searchFocusHook
         // Колбэк key_policy (кнопка руля) — и без службы спец. возможностей.
         WheelKeys.init(this)
         updateStatusIcons()
@@ -339,6 +340,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         if (WheelKeys.onAliceRequest === wheelAliceHook) WheelKeys.onAliceRequest = null
+        if (NaviAccessibilityService.onSearchFocus === searchFocusHook) NaviAccessibilityService.onSearchFocus = null
         screensaver.pause()
     }
 
@@ -1398,6 +1400,15 @@ class MainActivity : AppCompatActivity() {
                 inject.init(this)
             }
             .showFullScreen()
+    }
+
+    /**
+     * Поиск в навигаторе в блоке: фокус окна у дашборда, клавиатура
+     * навигатору не покажется — открыть его на весь экран.
+     */
+    private val searchFocusHook: () -> Unit = {
+        val pkg = naviWidget()?.pkg()
+        if (isResumedNow() && pkg != null && underlayPkg == pkg) openNaviFull()
     }
 
     /** Навигатор на весь экран; вернётся в блок, когда снова откроют дашборд. */

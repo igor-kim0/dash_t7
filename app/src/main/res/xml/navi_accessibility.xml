@@ -3,9 +3,11 @@
      canRequestFilterKeyEvents — проба кнопок руля (navi/WheelKeyProbe); флаг
      фильтра служба включает на лету только на время пробы.
      canPerformGestures — тап по карте, чтобы Яндекс показал скрытую кнопку
-     голоса (Алиса). -->
+     голоса (Алиса).
+     typeViewFocused — фокус на поле поиска навигатора в блоке: дашборд
+     открывает навигатор на весь экран, иначе клавиатура не показывается. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowContentChanged|typeWindowStateChanged|typeWindowsChanged"
+    android:accessibilityEventTypes="typeWindowContentChanged|typeWindowStateChanged|typeWindowsChanged|typeViewFocused"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"

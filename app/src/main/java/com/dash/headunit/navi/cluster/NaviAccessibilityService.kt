@@ -120,6 +120,10 @@ class NaviAccessibilityService : AccessibilityService() {
         // С фильтром packageNames почти не приходит — основное обновление в [scanNow].
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) bg.post(updateBars)
         if (event?.packageName?.toString() != YANDEX_NAVI) return
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) {
+            if (isInputField(event)) main.post { onSearchFocus?.invoke() }
+            return
+        }
         if (GuidanceHub.paused) return
         // Навигатор шлёт события пачками (карта перерисовывается) — не чаще
         // раза в SCAN_MS.
@@ -128,6 +132,15 @@ class NaviAccessibilityService : AccessibilityService() {
         val wait = (lastScan + SCAN_MS - SystemClock.uptimeMillis()).coerceAtLeast(0)
         bg.postDelayed(scan, wait)
     }
+
+    /** Фокус встал на поле ввода (поиск навигатора). */
+    private fun isInputField(event: AccessibilityEvent): Boolean =
+        event.className?.toString()?.contains("EditText") == true ||
+            try {
+                event.source?.isEditable == true
+            } catch (e: Exception) {
+                false
+            }
 
     override fun onInterrupt() {}
 
@@ -467,6 +480,14 @@ class NaviAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: NaviAccessibilityService? = null
             private set
+
+        /**
+         * Фокус на поле ввода навигатора (поиск) — в главном потоке. Под
+         * дашбордом фокус окна у нас, клавиатура навигатору не покажется,
+         * поэтому дашборд открывает навигатор на весь экран.
+         */
+        @Volatile
+        var onSearchFocus: (() -> Unit)? = null
 
         private val SPEED_LIMIT_IDS = listOf(
             "text_speedlimit", "speedlimitview_guidance", "view_projected_speed_limit", "speed_limit_text",
