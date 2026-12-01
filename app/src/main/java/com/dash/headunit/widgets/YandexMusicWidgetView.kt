@@ -162,7 +162,7 @@ class YandexMusicWidgetView(
         controls.addView(btnPlay)
         controls.addView(btnNext)
 
-        val artSize = dp(84)
+        val artSize = dp(ART_MAX)
         main.orientation = HORIZONTAL
         main.gravity = Gravity.CENTER_VERTICAL
         main.addView(artView, LayoutParams(artSize, artSize).apply { marginEnd = dp(12) })
@@ -204,6 +204,38 @@ class YandexMusicWidgetView(
         )
 
         render()
+    }
+
+    /**
+     * Обложка — по месту: не больше [ART_MAX] dp, но и не выше строки
+     * виджета (минус спектр и ленту) и не шире, чем остаётся после кнопок
+     * и минимума под тексты. Раньше была всегда 84 dp и в низком/узком
+     * виджете вылезала за рамку.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        var size = dp(ART_MAX)
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            var h = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+            if (spectrum != null) h -= dp(32 + 8)
+            if (chipsScroll.visibility != GONE) h -= dp(CHIP_H + 4 + 4)
+            if (chipsTitle.visibility != GONE) h -= dp(8 + 18)
+            size = minOf(size, h)
+        }
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            // Кнопки 48+52+60 dp с отступами 10, отступы обложки/текста 12+12, текст ≥ 80.
+            val w = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight -
+                dp(48 + 52 + 60 + 3 * 10 + 12 + 12 + 80)
+            size = minOf(size, w)
+        }
+        // Совсем мало места — обложку не ставим, а не плющим в точку.
+        if (size < dp(ART_MIN)) size = 0
+        val lp = artView.layoutParams as LayoutParams
+        if (lp.width != size) {
+            lp.width = size
+            lp.height = size
+            lp.marginEnd = if (size > 0) dp(12) else 0
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     /**
@@ -465,5 +497,8 @@ class YandexMusicWidgetView(
     private companion object {
         /** Высота чипа коллекции, dp. */
         const val CHIP_H = 40
+        /** Обложка: наибольший и наименьший размер, dp. */
+        const val ART_MAX = 84
+        const val ART_MIN = 32
     }
 }
