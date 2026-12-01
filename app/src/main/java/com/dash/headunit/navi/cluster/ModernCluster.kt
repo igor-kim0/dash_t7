@@ -291,9 +291,13 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
             val icon = 130f * s
             view.drawManeuver(c, g, hl, y, icon)
             g.distance?.let {
+                // Расстояние — у низа стрелки, ниже гнезда Старт-стоп, до
+                // правого края карточки: в ширину шапки (до гнезда) со знаком
+                // ограничения оно не помещалось и пропадало (ГУ 2026-12-01).
                 bold.color = white
-                bold.textSize = 60f * s
-                c.drawText(view.fit(it, bold, hw - icon - 20f * s), hl + icon + 20f * s, y + icon * 0.62f, bold)
+                bold.textSize = 56f * s
+                val dx = hl + icon + 20f * s
+                c.drawText(view.fit(it, bold, right - dx), dx, y + icon * 0.85f, bold)
             }
             y += icon + 50f * s
         } else if (!g.onRoute) {
