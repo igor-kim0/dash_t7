@@ -1,0 +1,338 @@
+package com.dash.headunit.navi.cluster
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.text.TextPaint
+import com.dash.headunit.car.CarHub
+import com.dash.headunit.car.ClusterPps
+import com.dash.headunit.car.CoolantCalibration
+import com.dash.headunit.widgets.engineTempColor
+import com.dash.headunit.widgets.fuelLevelColor
+import com.dash.headunit.widgets.gearIndex
+import com.dash.headunit.widgets.gearUnknownRaw
+
+/**
+ * Тема приборки «M» (дисплей 1, 1920×720): один спидометр по центру.
+ *
+ *  - тёмный колодец с металлической кромкой;
+ *  - узкое белое кольцо-шкала 0–260 км/ч, чёрные риски и цифры;
+ *  - красная стрелка видна только на кольце — центр закрыт экраном;
+ *  - в центре тёмный круглый экран: крупно скорость, под ней ряд
+ *    P R N D (горит текущая, у D — номер передачи), ниже три значения —
+ *    температура двигателя, литры в баке и запас хода;
+ *  - знак ограничения — справа от колодца.
+ *
+ * Статичная часть (колодец, кольцо, риски, цифры) — в кэшированном
+ * битмапе, перерисовывается только при смене размера. Стрелка сглажена:
+ * пока догоняет скорость — кадры через postInvalidateOnAnimation.
+ */
+class MCluster(private val view: ClusterGuidanceView) {
+
+    private val white = Color.rgb(0xF4, 0xF5, 0xF6)
+    private val grey = Color.rgb(0x8A, 0x92, 0x9C)
+    private val dimGear = Color.rgb(0x4A, 0x50, 0x58)
+    private val red = Color.rgb(0xE8, 0x1C, 0x24)
+    private val amber = Color.rgb(0xFF, 0xB3, 0x00)
+    private val green = Color.rgb(0x66, 0xBB, 0x6A)
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val speedText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        textAlign = Paint.Align.CENTER
+    }
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textAlign = Paint.Align.CENTER
+    }
+    private val needlePath = Path()
+    private val oval = RectF()
+
+    private var bg: Bitmap? = null
+
+    /** Положение стрелки, км/ч (сглаженное). */
+    private var needle: Float? = null
+    private var needleAt = 0L
+
+    fun draw(canvas: Canvas, g: Guidance, speed: Float?, sweepSpeed: Int?) {
+        val s = view.height / 720f
+        val cx = view.width / 2f
+        val cy = CY * s
+        canvas.drawBitmap(ensureBg(s) ?: return, 0f, 0f, bmpPaint)
+
+        // На старте — пробег стрелки по всей шкале (виду: 0..SPEED_MAX → 0..MAX).
+        val target = sweepSpeed?.let { it * MAX / ModernCluster.SPEED_MAX } ?: speed
+        val shown = step(target)
+        if (shown != null) drawNeedle(canvas, cx, cy, s, shown)
+
+        drawScreen(canvas, cx, cy, s, target?.let { Math.round(it) })
+
+        g.speedLimit?.let {
+            val sx = cx + R_WELL * s + SIGN_GAP * s + SIGN_R * s
+            view.drawSign(canvas, it, g.overspeed, sx, cy, SIGN_R * s)
+        }
+    }
+
+    /** Шаг сглаживания стрелки; не догнала — следующий кадр. */
+    private fun step(target: Float?): Float? {
+        val now = SystemClock.uptimeMillis()
+        val cur = needle
+        val next = when {
+            target == null -> null
+            cur == null || now - needleAt > 500 -> target
+            else -> {
+                val n = cur + (target - cur) * 0.3f
+                if (Math.abs(target - n) < 0.3f) target else n
+            }
+        }
+        needle = next
+        needleAt = now
+        if (next != null && next != target) view.postInvalidateOnAnimation()
+        return next?.coerceIn(0f, MAX)
+    }
+
+    // ── Статичный слой ────────────────────────────────────────────────
+
+    private fun ensureBg(s: Float): Bitmap? {
+        val w = view.width
+        val h = view.height
+        if (w <= 0 || h <= 0) return null
+        bg?.let { if (it.width == w && it.height == h) return it }
+        bg?.recycle()
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        drawStatic(Canvas(b), w / 2f, CY * s, s)
+        bg = b
+        return b
+    }
+
+    private fun drawStatic(c: Canvas, cx: Float, cy: Float, s: Float) {
+        c.drawColor(Color.BLACK)
+
+        // Колодец: тёмная воронка с металлической кромкой.
+        val rw = R_WELL * s
+        fill.shader = RadialGradient(
+            cx, cy, rw,
+            intArrayOf(Color.rgb(0x1A, 0x1C, 0x20), Color.rgb(0x0C, 0x0D, 0x10), Color.rgb(0x24, 0x26, 0x2A)),
+            floatArrayOf(0f, 0.9f, 1f), Shader.TileMode.CLAMP
+        )
+        c.drawCircle(cx, cy, rw, fill)
+        fill.shader = null
+        stroke.strokeWidth = 5f * s
+        stroke.shader = android.graphics.LinearGradient(
+            cx, cy - rw, cx, cy + rw,
+            intArrayOf(Color.rgb(0xC8, 0xCC, 0xD2), Color.rgb(0x4A, 0x4E, 0x55), Color.rgb(0x9A, 0x9E, 0xA5)),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+        )
+        c.drawCircle(cx, cy, rw - 2.5f * s, stroke)
+        stroke.shader = null
+
+        // Узкое белое кольцо — лёгкий градиент к краям, как подсвеченная пластина.
+        val ro = R_RING_OUT * s
+        val ri = R_RING_IN * s
+        val mid = (ro + ri) / 2f
+        stroke.strokeWidth = ro - ri
+        stroke.shader = RadialGradient(
+            cx, cy, ro,
+            intArrayOf(Color.rgb(0xB8, 0xBC, 0xC0), Color.rgb(0xF2, 0xF3, 0xF4), Color.rgb(0xF6, 0xF7, 0xF8), Color.rgb(0xC4, 0xC7, 0xCB)),
+            floatArrayOf(ri / ro, (ri / ro + 1f) / 2f - 0.05f, (ri / ro + 1f) / 2f + 0.05f, 1f), Shader.TileMode.CLAMP
+        )
+        c.drawCircle(cx, cy, mid, stroke)
+        stroke.shader = null
+        // Тонкие тёмные кромки кольца.
+        stroke.strokeWidth = 1.5f * s
+        stroke.color = Color.rgb(0x30, 0x33, 0x38)
+        c.drawCircle(cx, cy, ro, stroke)
+        c.drawCircle(cx, cy, ri, stroke)
+
+        // Риски: 20 — длинные, 10 — средние, 5 — короткие; от внешнего края внутрь.
+        stroke.color = Color.rgb(0x12, 0x13, 0x15)
+        stroke.strokeCap = Paint.Cap.BUTT
+        var v = 0
+        while (v <= MAX.toInt()) {
+            val k = when {
+                v % 20 == 0 -> 0
+                v % 10 == 0 -> 1
+                else -> 2
+            }
+            val len = floatArrayOf(22f, 14f, 8f)[k] * s
+            stroke.strokeWidth = floatArrayOf(4.5f, 3f, 2f)[k] * s
+            val (cos, sin) = dir(v.toFloat())
+            val r0 = ro - 4f * s
+            c.drawLine(cx + cos * r0, cy + sin * r0, cx + cos * (r0 - len), cy + sin * (r0 - len), stroke)
+            v += 5
+        }
+
+        // Цифры — чёрные, без наклона, под рисками.
+        text.color = Color.rgb(0x10, 0x11, 0x13)
+        text.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        text.textSize = 30f * s
+        val fm = text.fontMetrics
+        val tr = ro - 46f * s
+        for (n in 0..MAX.toInt() step 20) {
+            val (cos, sin) = dir(n.toFloat())
+            c.drawText(n.toString(), cx + cos * tr, cy + sin * tr - (fm.ascent + fm.descent) / 2, text)
+        }
+        // «км/ч» — в разрыве шкалы снизу.
+        text.textSize = 24f * s
+        text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        c.drawText("км/ч", cx, cy + mid + 8f * s, text)
+
+        // Центральный экран: чёрное стекло с тонкой тёмной рамкой.
+        val rs = R_SCREEN * s
+        fill.color = Color.rgb(0x1E, 0x20, 0x24)
+        c.drawCircle(cx, cy, rs + 7f * s, fill)
+        fill.shader = RadialGradient(
+            cx, cy - rs * 0.35f, rs * 1.2f,
+            intArrayOf(Color.rgb(0x16, 0x1A, 0x22), Color.rgb(0x05, 0x06, 0x08)),
+            null, Shader.TileMode.CLAMP
+        )
+        c.drawCircle(cx, cy, rs, fill)
+        fill.shader = null
+
+        // Разделитель над нижним блоком.
+        stroke.strokeWidth = 1.5f * s
+        stroke.color = Color.argb(0x40, 255, 255, 255)
+        val ly = cy + INFO_LINE * s
+        c.drawLine(cx - 150f * s, ly, cx + 150f * s, ly, stroke)
+    }
+
+    // ── Стрелка ───────────────────────────────────────────────────────
+
+    /** Красная стрелка от экрана до рисок; сам экран рисуется поверх. */
+    private fun drawNeedle(c: Canvas, cx: Float, cy: Float, s: Float, kmh: Float) {
+        val a = Math.toRadians(angle(kmh).toDouble())
+        val cos = Math.cos(a).toFloat()
+        val sin = Math.sin(a).toFloat()
+        val r0 = R_SCREEN * s
+        val r1 = (R_RING_OUT - 6f) * s
+        val w0 = 9f * s
+        val w1 = 3f * s
+        // Нормаль к стрелке.
+        val nx = -sin
+        val ny = cos
+        needlePath.reset()
+        needlePath.moveTo(cx + cos * r0 + nx * w0, cy + sin * r0 + ny * w0)
+        needlePath.lineTo(cx + cos * r1 + nx * w1, cy + sin * r1 + ny * w1)
+        needlePath.lineTo(cx + cos * r1 - nx * w1, cy + sin * r1 - ny * w1)
+        needlePath.lineTo(cx + cos * r0 - nx * w0, cy + sin * r0 - ny * w0)
+        needlePath.close()
+        // Тень на кольце, затем сама стрелка.
+        c.save()
+        c.translate(3f * s, 4f * s)
+        fill.color = Color.argb(0x50, 0, 0, 0)
+        c.drawPath(needlePath, fill)
+        c.restore()
+        fill.color = red
+        c.drawPath(needlePath, fill)
+    }
+
+    // ── Центральный экран ─────────────────────────────────────────────
+
+    private fun drawScreen(c: Canvas, cx: Float, cy: Float, s: Float, speed: Int?) {
+        // Крупно скорость.
+        speedText.color = white
+        speedText.textSize = 150f * s
+        c.drawText(speed?.toString() ?: "--", cx, cy - 10f * s, speedText)
+
+        drawGear(c, cx, cy + 58f * s, s)
+
+        // Нижний блок: двигатель °C | бак л | запас км.
+        val d = CarHub.data
+        val eng = d?.engineTempC ?: ClusterPps.needle()?.let { CoolantCalibration.estimate(it) }
+        val liters = d?.fuelLiters
+        val pct = d?.fuelPct
+        val range = ClusterPps.trip()?.rangeKm ?: d?.rangeKm
+        val vy = cy + INFO_VALUE * s
+        val ly = cy + INFO_LABEL * s
+        val col = 112f * s
+        info(c, cx - col, vy, ly, s, "двигатель", eng?.let { "${Math.round(it)}°C" },
+            eng?.let { engineTempColor(it, white) } ?: white)
+        info(c, cx, vy, ly, s, "в баке", liters?.let { "${Math.round(it)} л" },
+            pct?.let { fuelLevelColor(it, white) } ?: white)
+        info(c, cx + col, vy, ly, s, "запас", range?.let { "$it км" }, white)
+    }
+
+    private fun info(c: Canvas, x: Float, vy: Float, ly: Float, s: Float, label: String, value: String?, color: Int) {
+        text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        text.textSize = 34f * s
+        text.color = if (value == null) grey else color
+        c.drawText(value ?: "--", x, vy, text)
+        text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        text.textSize = 19f * s
+        text.color = grey
+        c.drawText(label, x, ly, text)
+    }
+
+    /** Ряд P R N D: текущая — белая крупнее, у D — номер передачи. */
+    private fun drawGear(c: Canvas, cx: Float, y: Float, s: Float) {
+        val raw = CarHub.data?.gearRaw
+        val gi = gearIndex(raw)
+        text.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        if (gi < 0) {
+            // Код вне карты (ручной режим?) — показать сырое, чтобы узнать с ГУ.
+            val unknown = gearUnknownRaw(raw)
+            text.textSize = 40f * s
+            text.color = if (unknown != null) grey else dimGear
+            c.drawText(unknown?.let { "?$it" } ?: "P R N D", cx, y, text)
+            return
+        }
+        val gear = GEARS[gi]
+        val active = if (gi >= 3) "D" else gear
+        val step = 54f * s
+        for ((i, letter) in listOf("P", "R", "N", "D").withIndex()) {
+            val x = cx + (i - 1.5f) * step
+            val on = letter == active
+            text.textSize = if (on) 46f * s else 36f * s
+            text.color = when {
+                !on -> dimGear
+                letter == "R" -> amber
+                letter == "D" -> green
+                else -> white
+            }
+            c.drawText(letter, x, y, text)
+            if (on && letter == "D") {
+                text.textSize = 24f * s
+                text.textAlign = Paint.Align.LEFT
+                c.drawText(gear, x + 16f * s, y, text)
+                text.textAlign = Paint.Align.CENTER
+            }
+        }
+    }
+
+    /** Угол (градусы canvas: 0 — вправо, по часовой) значения [kmh]. */
+    private fun angle(kmh: Float): Float = START + SWEEP * kmh / MAX
+
+    private fun dir(kmh: Float): Pair<Float, Float> {
+        val a = Math.toRadians(angle(kmh).toDouble())
+        return Math.cos(a).toFloat() to Math.sin(a).toFloat()
+    }
+
+    companion object {
+        /** Шкала: 0 слева внизу (135°), по часовой через верх до 260 справа внизу. */
+        const val START = 135f
+        const val SWEEP = 270f
+        const val MAX = 260f
+        /** Центр и радиусы, px дисплея 1920×720 (видимая область y 0..720). */
+        const val CY = 360f
+        const val R_WELL = 352f
+        const val R_RING_OUT = 334f
+        const val R_RING_IN = 268f
+        const val R_SCREEN = 230f
+        /** Нижний блок экрана: линия-разделитель, значения, подписи (от центра). */
+        const val INFO_LINE = 82f
+        const val INFO_VALUE = 126f
+        const val INFO_LABEL = 152f
+        const val SIGN_GAP = 40f
+        const val SIGN_R = 56f
+        private val GEARS = listOf("R", "N", "P", "1", "2", "3", "4", "5", "6", "7")
+    }
+}

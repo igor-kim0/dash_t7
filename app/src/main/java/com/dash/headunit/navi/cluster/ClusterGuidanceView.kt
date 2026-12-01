@@ -96,7 +96,7 @@ class ClusterGuidanceView(context: Context) : View(context) {
      * Тема приборки ([AppSettings.clusterTheme]): [AppSettings.CLUSTER_THEME_STOCK] —
      * карточка маршрута поверх штатных приборов; своя тема
      * («Ретро» — [com.dash.headunit.widgets.RetroSpeedometerView], [R8Cluster],
-     * «Тест» — [ModernCluster]) — свой прибор вместо карточки;
+     * «Тест» — [ModernCluster], «M» — [MCluster]) — свой прибор вместо карточки;
      * штатные приборы при этом прячет [ClusterGauges].
      */
     var theme: Int = AppSettings.CLUSTER_THEME_STOCK
@@ -134,6 +134,7 @@ class ClusterGuidanceView(context: Context) : View(context) {
     }
     private val r8Painter by lazy { R8Cluster(this) }
     private val testPainter by lazy { ModernCluster(this, full = true) }
+    private val mPainter by lazy { MCluster(this) }
 
     /** Начало пробега стрелки при включении темы (0 — ещё не было). */
     private var sweepAt = 0L
@@ -257,6 +258,8 @@ class ClusterGuidanceView(context: Context) : View(context) {
             val g = guidance ?: Guidance()
             if (theme == AppSettings.CLUSTER_THEME_R8) {
                 r8Painter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
+            } else if (theme == AppSettings.CLUSTER_THEME_M) {
+                mPainter.draw(canvas, g, speedNow, sweepSpeed)
             } else if (theme == AppSettings.CLUSTER_THEME_TEST) {
                 testPainter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
             } else {

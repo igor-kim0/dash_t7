@@ -251,6 +251,7 @@ object ClusterOverlay {
         AppSettings.CLUSTER_THEME_RETRO -> "«Ретро»"
         AppSettings.CLUSTER_THEME_R8 -> "«Audi R8»"
         AppSettings.CLUSTER_THEME_TEST -> "«Тест»"
+        AppSettings.CLUSTER_THEME_M -> "«M»"
         else -> "«Штатная»"
     }
 

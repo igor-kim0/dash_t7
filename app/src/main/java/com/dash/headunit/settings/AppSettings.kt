@@ -57,7 +57,8 @@ object AppSettings {
      * «Современная»); [CLUSTER_THEME_R8] — «Audi R8»: слева карточка маршрута,
      * по центру тахометр, справа два малых индикатора (ОЖ и топливо);
      * [CLUSTER_THEME_TEST] — «Тест»: круглый тахометр на весь экран
-     * ([com.dash.headunit.navi.cluster.ModernCluster]).
+     * ([com.dash.headunit.navi.cluster.ModernCluster]); [CLUSTER_THEME_M] — «M»:
+     * спидометр с белым кольцом и экраном в центре ([com.dash.headunit.navi.cluster.MCluster]).
      * Во всех своих темах штатный слой приборки спрятан
      * ([com.dash.headunit.navi.cluster.ClusterGauges]). Рисуется в окне
      * маршрута на приборке, т. е. при [clusterNavi].
@@ -75,6 +76,7 @@ object AppSettings {
     const val CLUSTER_THEME_RETRO = 1
     const val CLUSTER_THEME_R8 = 2
     const val CLUSTER_THEME_TEST = 3
+    const val CLUSTER_THEME_M = 4
 
     /**
      * Сколько дней хранить журнал поездок ([TripTracker]):
