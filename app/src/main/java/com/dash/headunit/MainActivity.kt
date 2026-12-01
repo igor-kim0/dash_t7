@@ -76,6 +76,7 @@ import com.dash.headunit.widgets.RadioStationCard
 import com.dash.headunit.radio.RadioStations
 import com.dash.headunit.widgets.SpectrumView
 import com.dash.headunit.music.SpectrumHub
+import com.dash.headunit.widgets.SpectrumWidgetView
 import com.dash.headunit.widgets.YandexMusicWidgetView
 import com.dash.headunit.widgets.WifiWidgetView
 import com.dash.headunit.widgets.ReferenceWidgetView
@@ -1447,6 +1448,7 @@ class MainActivity : AppCompatActivity() {
                 WidgetType.CAR -> CarWidgetView(this, wTheme, spec.widgetId, settingsStore)
                 WidgetType.MUSIC -> MusicWidgetView(this, wTheme, spec.widgetId, settingsStore)
                 WidgetType.YANDEX_MUSIC -> YandexMusicWidgetView(this, wTheme, spec.widgetId, settingsStore)
+                WidgetType.SPECTRUM -> SpectrumWidgetView(this, wTheme, spec.widgetId, settingsStore)
                 WidgetType.RADIO ->
                     when (settingsStore.getOption(spec.widgetId, RetroLook.OPT_LOOK, RetroLook.LOOK_MODERN)) {
                         RetroLook.LOOK_RETRO -> RetroRadioView(this)
@@ -1547,7 +1549,7 @@ class MainActivity : AppCompatActivity() {
                     WidgetType.COMBO -> {
                         { showClockSettings(spec.widgetId) }
                     }
-                    WidgetType.MUSIC, WidgetType.YANDEX_MUSIC -> {
+                    WidgetType.MUSIC, WidgetType.YANDEX_MUSIC, WidgetType.SPECTRUM -> {
                         { showMusicSettings(spec.widgetId, spec.type) }
                     }
                     WidgetType.SCREENSAVER -> {
@@ -1779,6 +1781,7 @@ class MainActivity : AppCompatActivity() {
         PickerItem(WidgetType.CAR, R.string.widget_car, R.drawable.ic_fuel),
         PickerItem(WidgetType.MUSIC, R.string.widget_music, R.drawable.ic_play),
         PickerItem(WidgetType.YANDEX_MUSIC, R.string.widget_yandex_music, R.drawable.ic_ymusic),
+        PickerItem(WidgetType.SPECTRUM, R.string.widget_spectrum, R.drawable.ic_spectrum),
         PickerItem(WidgetType.RADIO, R.string.widget_radio, R.drawable.ic_radio),
         PickerItem(WidgetType.WIFI, R.string.widget_wifi, R.drawable.ic_wifi),
         PickerItem(WidgetType.APP, R.string.widget_app, R.drawable.ic_nav),
@@ -1932,6 +1935,7 @@ class MainActivity : AppCompatActivity() {
             WidgetType.CAR -> 92 to 24
             WidgetType.MUSIC -> 92 to 24
             WidgetType.YANDEX_MUSIC -> 92 to 30
+            WidgetType.SPECTRUM -> 60 to 20
             WidgetType.RADIO -> 92 to 24
             WidgetType.APP -> 92 to 40
             WidgetType.APPS -> 28 to 22
@@ -2107,12 +2111,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Настройки виджетов музыки: блок спектра и его вид
+     * Настройки виджетов музыки и «Спектра»: блок спектра и его вид
      * ([SpectrumView.STYLES]), вид/фон плитки. Спектру нужен RECORD_AUDIO —
      * без него (или если звук идёт мимо микшера Android) рисуется имитация.
      */
     private fun showMusicSettings(widgetId: String, type: WidgetType) {
-        var spectrumOn = SpectrumView.isOn(settingsStore, widgetId, default = type == WidgetType.YANDEX_MUSIC)
+        // Виджет «Спектр» — спектр и есть, выключателя нет.
+        val only = type == WidgetType.SPECTRUM
+        var spectrumOn = only || SpectrumView.isOn(settingsStore, widgetId, default = type == WidgetType.YANDEX_MUSIC)
         var selected = SpectrumView.STYLES.indexOf(SpectrumView.style(settingsStore, widgetId)).coerceAtLeast(0)
         val styleLabels = listOf(
             R.string.spectrum_style_bars,
@@ -2123,7 +2129,10 @@ class MainActivity : AppCompatActivity() {
         ).map { getString(it) }
         val list = SettingsList(this, theme)
             .section(getString(R.string.spectrum_section))
-            .switch(R.drawable.ic_spectrum, getString(R.string.spectrum_show), null, spectrumOn) { spectrumOn = it }
+            .let {
+                if (only) it
+                else it.switch(R.drawable.ic_spectrum, getString(R.string.spectrum_show), null, spectrumOn) { spectrumOn = it }
+            }
             .segmented(R.drawable.ic_palette, getString(R.string.spectrum_style_title), null, styleLabels, selected) {
                 selected = it
             }

@@ -355,6 +355,7 @@
     <string name="radio_skip_list">Мой список</string>
     <string name="radio_skip_hint">Поиск — следующая станция тюнера; Избранное — по ряду избранного; Мой список — по своим станциям диапазона. Долгое нажатие — всегда поиск.</string>
     <string name="widget_yandex_music">Яндекс Музыка</string>
+    <string name="widget_spectrum">Спектр</string>
     <string name="yam_not_installed">Яндекс Музыка не установлена</string>
     <string name="yam_nothing">Нет воспроизведения</string>
     <string name="yam_default_artist">Воспроизведение</string>

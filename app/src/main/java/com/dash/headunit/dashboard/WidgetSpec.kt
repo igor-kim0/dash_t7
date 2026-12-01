@@ -52,7 +52,10 @@ enum class WidgetType(val id: String) {
     BRIGHTNESS("brightness"),
 
     /** Зажигание: пропуски по цилиндрам (прирост), P030x, откат, Mode 06 — по ELM. */
-    IGNITION("ignition");
+    IGNITION("ignition"),
+
+    /** Спектр: только полосы спектра звука (реальный звук или имитация). */
+    SPECTRUM("spectrum");
 
     /** Наименьшая ширина в ячейках сетки: «Заставка» — одна иконка-кнопка, ей можно уже. */
     val minW: Int
