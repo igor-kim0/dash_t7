@@ -78,7 +78,7 @@ class MCluster(private val view: ClusterGuidanceView) {
 
         // Часы — в разрыве шкалы снизу.
         text.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        text.textSize = 40f * s
+        text.textSize = 56f * s
         text.color = white
         val now = java.util.Calendar.getInstance()
         val hm = String.format(java.util.Locale.ROOT, "%d:%02d",
@@ -177,7 +177,7 @@ class MCluster(private val view: ClusterGuidanceView) {
                 v % 10 == 0 -> 1
                 else -> 2
             }
-            val len = floatArrayOf(22f, 14f, 8f)[k] * s
+            val len = floatArrayOf(18f, 13f, 8f)[k] * s
             stroke.strokeWidth = floatArrayOf(4.5f, 3f, 2f)[k] * s
             val (cos, sin) = dir(v.toFloat())
             val r0 = ro - 4f * s
@@ -185,14 +185,19 @@ class MCluster(private val view: ClusterGuidanceView) {
             v += 5
         }
 
-        // Цифры — чёрные, без наклона, под рисками.
+        // Цифры — чёрные, без наклона, под рисками: кратные 20 — крупно,
+        // 10, 30, 50… — мелко. Центр цифры сдвинут внутрь на полуразмер её
+        // рамки по направлению луча, чтобы не наезжала на риски.
         text.color = Color.rgb(0x10, 0x11, 0x13)
         text.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-        text.textSize = 30f * s
-        val fm = text.fontMetrics
-        val tr = ro - 46f * s
-        for (n in 0..MAX.toInt() step 20) {
+        for (n in 0..MAX.toInt() step 10) {
+            val major = n % 20 == 0
+            text.textSize = (if (major) 35f else 26f) * s
+            val fm = text.fontMetrics
+            val hw = text.measureText(n.toString()) / 2f
+            val hh = (fm.descent - fm.ascent) * 0.36f
             val (cos, sin) = dir(n.toFloat())
+            val tr = ro - (if (major) 25f else 21f) * s - (Math.abs(cos) * hw + Math.abs(sin) * hh)
             c.drawText(n.toString(), cx + cos * tr, cy + sin * tr - (fm.ascent + fm.descent) / 2, text)
         }
         // Центральный экран: чёрное стекло с тонкой тёмной рамкой.
@@ -381,11 +386,11 @@ class MCluster(private val view: ClusterGuidanceView) {
         const val CY = 392f
         const val R_WELL = 384f
         const val R_RING_OUT = 366f
-        const val R_RING_IN = 290f
+        const val R_RING_IN = 280f
         const val R_SCREEN = 248f
         const val NEEDLE_HALF_W = 4.5f
         /** Часы в разрыве шкалы, базовая линия y. */
-        const val CLOCK_Y = 698f
+        const val CLOCK_Y = 708f
         /** Нижний блок экрана: линия-разделитель, значения, подписи (от центра). */
         const val INFO_LINE = 94f
         const val INFO_VALUE = 142f
