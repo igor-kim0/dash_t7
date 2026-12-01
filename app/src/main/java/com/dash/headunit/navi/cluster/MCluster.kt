@@ -23,8 +23,8 @@ import com.dash.headunit.widgets.gearUnknownRaw
  * Тема приборки «M» (дисплей 1, 1920×720): один спидометр по центру.
  *
  *  - тёмный колодец с металлической кромкой;
- *  - узкое белое кольцо-шкала 0–260 км/ч, чёрные риски и цифры;
- *  - красная стрелка видна только на кольце — центр закрыт экраном;
+ *  - узкое белое кольцо-шкала 0–180 км/ч, разомкнутое снизу, чёрные риски и цифры;
+ *  - прямоугольная красная стрелка видна только на кольце — центр закрыт экраном;
  *  - в центре тёмный круглый экран: крупно скорость, под ней ряд
  *    P R N D (горит текущая, у D — номер передачи), ниже три значения —
  *    температура двигателя, литры в баке и запас хода;
@@ -145,13 +145,27 @@ class MCluster(private val view: ClusterGuidanceView) {
             intArrayOf(Color.rgb(0xB8, 0xBC, 0xC0), Color.rgb(0xF2, 0xF3, 0xF4), Color.rgb(0xF6, 0xF7, 0xF8), Color.rgb(0xC4, 0xC7, 0xCB)),
             floatArrayOf(ri / ro, (ri / ro + 1f) / 2f - 0.05f, (ri / ro + 1f) / 2f + 0.05f, 1f), Shader.TileMode.CLAMP
         )
-        c.drawCircle(cx, cy, mid, stroke)
+        // Кольцо разомкнуто снизу: от 0 до MAX (с запасом под цифры 0 и MAX),
+        // в разрыве — тёмный колодец.
+        val a0 = START - RING_PAD
+        val sw = SWEEP + 2 * RING_PAD
+        oval.set(cx - mid, cy - mid, cx + mid, cy + mid)
+        stroke.strokeCap = Paint.Cap.BUTT
+        c.drawArc(oval, a0, sw, false, stroke)
         stroke.shader = null
-        // Тонкие тёмные кромки кольца.
+        // Тонкие тёмные кромки кольца и торцы у разрыва.
         stroke.strokeWidth = 1.5f * s
         stroke.color = Color.rgb(0x30, 0x33, 0x38)
-        c.drawCircle(cx, cy, ro, stroke)
-        c.drawCircle(cx, cy, ri, stroke)
+        oval.set(cx - ro, cy - ro, cx + ro, cy + ro)
+        c.drawArc(oval, a0, sw, false, stroke)
+        oval.set(cx - ri, cy - ri, cx + ri, cy + ri)
+        c.drawArc(oval, a0, sw, false, stroke)
+        for (end in floatArrayOf(a0, a0 + sw)) {
+            val a = Math.toRadians(end.toDouble())
+            val cos = Math.cos(a).toFloat()
+            val sin = Math.sin(a).toFloat()
+            c.drawLine(cx + cos * ri, cy + sin * ri, cx + cos * ro, cy + sin * ro, stroke)
+        }
 
         // Риски: 20 — длинные, 10 — средние, 5 — короткие; от внешнего края внутрь.
         stroke.color = Color.rgb(0x12, 0x13, 0x15)
@@ -181,10 +195,11 @@ class MCluster(private val view: ClusterGuidanceView) {
             val (cos, sin) = dir(n.toFloat())
             c.drawText(n.toString(), cx + cos * tr, cy + sin * tr - (fm.ascent + fm.descent) / 2, text)
         }
-        // «км/ч» — в разрыве шкалы снизу.
-        text.textSize = 24f * s
+        // «км/ч» — в разрыве шкалы снизу, под экраном.
+        text.color = grey
+        text.textSize = 26f * s
         text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        c.drawText("км/ч", cx, cy + mid + 8f * s, text)
+        c.drawText("км/ч", cx, KMH_Y * s, text)
 
         // Центральный экран: чёрное стекло с тонкой тёмной рамкой.
         val rs = R_SCREEN * s
@@ -207,15 +222,15 @@ class MCluster(private val view: ClusterGuidanceView) {
 
     // ── Стрелка ───────────────────────────────────────────────────────
 
-    /** Красная стрелка от экрана до рисок; сам экран рисуется поверх. */
+    /** Прямоугольная красная стрелка от экрана до рисок. */
     private fun drawNeedle(c: Canvas, cx: Float, cy: Float, s: Float, kmh: Float) {
         val a = Math.toRadians(angle(kmh).toDouble())
         val cos = Math.cos(a).toFloat()
         val sin = Math.sin(a).toFloat()
         val r0 = R_SCREEN * s
         val r1 = (R_RING_OUT - 6f) * s
-        val w0 = 9f * s
-        val w1 = 3f * s
+        val w0 = NEEDLE_HALF_W * s
+        val w1 = w0
         // Нормаль к стрелке.
         val nx = -sin
         val ny = cos
@@ -240,10 +255,10 @@ class MCluster(private val view: ClusterGuidanceView) {
     private fun drawScreen(c: Canvas, cx: Float, cy: Float, s: Float, speed: Int?) {
         // Крупно скорость.
         speedText.color = white
-        speedText.textSize = 150f * s
-        c.drawText(speed?.toString() ?: "--", cx, cy - 10f * s, speedText)
+        speedText.textSize = 165f * s
+        c.drawText(speed?.toString() ?: "--", cx, cy - 6f * s, speedText)
 
-        drawGear(c, cx, cy + 58f * s, s)
+        drawGear(c, cx, cy + 66f * s, s)
 
         // Нижний блок: двигатель °C | бак л | запас км.
         val d = CarHub.data
@@ -253,7 +268,7 @@ class MCluster(private val view: ClusterGuidanceView) {
         val range = ClusterPps.trip()?.rangeKm ?: d?.rangeKm
         val vy = cy + INFO_VALUE * s
         val ly = cy + INFO_LABEL * s
-        val col = 112f * s
+        val col = 120f * s
         info(c, cx - col, vy, ly, s, "двигатель", eng?.let { "${Math.round(it)}°C" },
             eng?.let { engineTempColor(it, white) } ?: white)
         info(c, cx, vy, ly, s, "в баке", liters?.let { "${Math.round(it)} л" },
@@ -317,20 +332,31 @@ class MCluster(private val view: ClusterGuidanceView) {
     }
 
     companion object {
-        /** Шкала: 0 слева внизу (135°), по часовой через верх до 260 справа внизу. */
-        const val START = 135f
-        const val SWEEP = 270f
-        const val MAX = 260f
-        /** Центр и радиусы, px дисплея 1920×720 (видимая область y 0..720). */
-        const val CY = 360f
-        const val R_WELL = 352f
-        const val R_RING_OUT = 334f
-        const val R_RING_IN = 268f
-        const val R_SCREEN = 230f
+        /**
+         * Шкала: 0 слева внизу (120°), по часовой через верх до 180 справа
+         * внизу (60°); снизу разрыв 60°, как у «Тест».
+         */
+        const val START = 120f
+        const val SWEEP = 300f
+        const val MAX = 180f
+        /** Кольцо шире шкалы на столько градусов с каждой стороны. */
+        const val RING_PAD = 6f
+        /**
+         * Центр и радиусы, px дисплея 1920×720. За счёт разрыва круг опущен:
+         * низ колодца уходит за край экрана, концы кольца — выше y = 720.
+         */
+        const val CY = 392f
+        const val R_WELL = 384f
+        const val R_RING_OUT = 366f
+        const val R_RING_IN = 290f
+        const val R_SCREEN = 248f
+        const val NEEDLE_HALF_W = 4.5f
+        /** «км/ч» в разрыве шкалы, y. */
+        const val KMH_Y = 700f
         /** Нижний блок экрана: линия-разделитель, значения, подписи (от центра). */
-        const val INFO_LINE = 82f
-        const val INFO_VALUE = 126f
-        const val INFO_LABEL = 152f
+        const val INFO_LINE = 94f
+        const val INFO_VALUE = 142f
+        const val INFO_LABEL = 170f
         const val SIGN_GAP = 40f
         const val SIGN_R = 56f
         private val GEARS = listOf("R", "N", "P", "1", "2", "3", "4", "5", "6", "7")
