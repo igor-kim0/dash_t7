@@ -2112,7 +2112,7 @@ class MainActivity : AppCompatActivity() {
      * без него (или если звук идёт мимо микшера Android) рисуется имитация.
      */
     private fun showMusicSettings(widgetId: String, type: WidgetType) {
-        var spectrumOn = SpectrumView.isOn(settingsStore, widgetId)
+        var spectrumOn = SpectrumView.isOn(settingsStore, widgetId, default = type == WidgetType.YANDEX_MUSIC)
         var selected = SpectrumView.STYLES.indexOf(SpectrumView.style(settingsStore, widgetId)).coerceAtLeast(0)
         val styleLabels = listOf(
             R.string.spectrum_style_bars,

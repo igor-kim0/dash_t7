@@ -248,8 +248,9 @@ class SpectrumView(
         const val STYLE_DOTS = "dots"
         val STYLES = listOf(STYLE_BARS, STYLE_LEDS, STYLE_WAVE, STYLE_MIRROR, STYLE_DOTS)
 
-        fun isOn(store: WidgetSettingsStore, widgetId: String): Boolean =
-            store.getOption(widgetId, OPT_SPECTRUM, "off") == "on"
+        /** [default] — пока не настраивали (у «Яндекс Музыки» спектр включён сразу). */
+        fun isOn(store: WidgetSettingsStore, widgetId: String, default: Boolean = false): Boolean =
+            store.getOption(widgetId, OPT_SPECTRUM, if (default) "on" else "off") == "on"
 
         fun style(store: WidgetSettingsStore, widgetId: String): String =
             store.getOption(widgetId, OPT_SPECTRUM_STYLE, STYLE_BARS).takeIf { it in STYLES } ?: STYLE_BARS

@@ -8,7 +8,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.Button
-import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -24,13 +23,13 @@ import com.dash.headunit.theme.ThemeCard
 import com.dash.headunit.ui.DashDialog
 
 /**
- * Виджет «Яндекс Музыка»: обложка трека, транспорт и выбор коллекции.
+ * Виджет «Яндекс Музыка»: обложка трека, транспорт и спектр (по умолчанию
+ * включён; коллекций нет — MediaBrowser Яндекс Музыки нас не пускает,
+ * белый список Android Auto/часы/Навигатор/Карты, эмулятор 2026-11-03).
  *
  * Работает с сессией приложения Яндекс Музыки на самом ГУ — берёт её из
  * [YandexMusicHub]. Обложка приходит с сессии (bitmap или отдельно
- * скачивается по URI). Коллекции — дерево MediaBrowser («Моя волна»,
- * плейлисты…): папки раскрываются «в глубину» ([YandexMusicHub.navigate]),
- * тап по листовому узлу запускает коллекцию в плеере.
+ * скачивается по URI).
  *
  * Требуется доступ к уведомлениям, как у виджета «Музыка»
  * ([com.dash.headunit.music.MediaListenerService]).
@@ -44,7 +43,7 @@ class YandexMusicWidgetView(
 
     /** Блок спектра (опция виджета); null — выключен. */
     private val spectrum: SpectrumView? =
-        if (settingsStore != null && SpectrumView.isOn(settingsStore, widgetId)) {
+        if (settingsStore != null && SpectrumView.isOn(settingsStore, widgetId, default = true)) {
             SpectrumView(context, theme, SpectrumView.style(settingsStore, widgetId))
         } else {
             null
@@ -62,18 +61,12 @@ class YandexMusicWidgetView(
     private val btnPlay = ImageButton(context)
     private val btnNext = ImageButton(context)
     private val accessBtn = Button(context)
-    private val chipsTitle = TextView(context)
-    private val chipsHost = LinearLayout(context)
-    private val chipsScroll: HorizontalScrollView
 
     /** Обложка, нарисованная последний раз, — чтобы не перезаливать её каждый рендер. */
     private var shownArt: Bitmap? = null
 
     /** Строка трека (обложка, тексты, транспорт) — тускнеет без воспроизведения. */
     private val main = LinearLayout(context)
-
-    /** Что нарисовано в ленте — пересобираем её только при изменении (не сбивая прокрутку). */
-    private var shownChips: Any? = null
 
     private val hubListener: () -> Unit = { render() }
 
@@ -169,46 +162,17 @@ class YandexMusicWidgetView(
         main.addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(12) })
         main.addView(controls, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
-        // Коллекции: подпись и горизонтальная лента чипов под основной строкой.
-        chipsTitle.apply {
-            setTextColor(theme.secondaryText)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            visibility = GONE
-        }
-        chipsHost.orientation = HORIZONTAL
-        chipsScroll = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            visibility = GONE
-            addView(
-                chipsHost,
-                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-            )
-        }
-
         addView(main, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         spectrum?.let {
             it.minimumHeight = dp(32)
             addView(it, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
         }
-        addView(
-            chipsTitle,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(8)
-            }
-        )
-        addView(
-            chipsScroll,
-            LayoutParams(LayoutParams.MATCH_PARENT, dp(CHIP_H + 4)).apply {
-                topMargin = dp(4)
-            }
-        )
-
         render()
     }
 
     /**
      * Обложка — по месту: не больше [ART_MAX] dp, но и не выше строки
-     * виджета (минус спектр и ленту) и не шире, чем остаётся после кнопок
+     * виджета (минус спектр) и не шире, чем остаётся после кнопок
      * и минимума под тексты. Раньше была всегда 84 dp и в низком/узком
      * виджете вылезала за рамку.
      */
@@ -217,8 +181,6 @@ class YandexMusicWidgetView(
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             var h = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
             if (spectrum != null) h -= dp(32 + 8)
-            if (chipsScroll.visibility != GONE) h -= dp(CHIP_H + 4 + 4)
-            if (chipsTitle.visibility != GONE) h -= dp(8 + 18)
             size = minOf(size, h)
         }
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
@@ -260,95 +222,6 @@ class YandexMusicWidgetView(
                 marginEnd = dp(10)
             }
         }
-    }
-
-    /**
-     * Чип коллекции/папки: скруглённый брусок с иконкой (если есть) и
-     * подписью; у папки — «›» справа. Тап — раскрыть или запустить.
-     */
-    private fun makeChip(
-        label: String,
-        accent: Boolean,
-        icon: Bitmap? = null,
-        folder: Boolean = false,
-        onClick: () -> Unit
-    ): View {
-        val chip = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ThemeCard.square(if (accent) theme.accent else theme.cardBorder, 10, context)
-            setPadding(if (icon != null) dp(4) else dp(14), 0, dp(14), 0)
-            isClickable = true
-            setOnClickListener { onClick() }
-        }
-        if (icon != null) {
-            val iv = ImageView(context).apply {
-                setImageBitmap(icon)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                clipToOutline = true
-                outlineProvider = object : ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: Outline) {
-                        outline.setRoundRect(0, 0, view.width, view.height, dp(7).toFloat())
-                    }
-                }
-            }
-            val s = dp(CHIP_H - 8)
-            chip.addView(iv, LayoutParams(s, s).apply { marginEnd = dp(8) })
-        }
-        val tv = TextView(context).apply {
-            text = if (folder) "$label  ›" else label
-            setTextColor(if (accent) theme.background else theme.primaryText)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            isSingleLine = true
-            maxWidth = dp(220)
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        chip.addView(tv, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        return chip
-    }
-
-    /**
-     * Лента коллекций: «←» (если открыта папка) + дети уровня. Видна и без
-     * воспроизведения — как раз тогда коллекцию и выбирают. Если браузер
-     * не пускает — только подпись об этом.
-     */
-    private fun renderCollections() {
-        val hub = YandexMusicHub
-        val level = hub.level
-        val failed = hub.collections.isEmpty() && !hub.loading &&
-            hub.browserState == YandexMusicHub.BrowserState.FAILED
-        val key = listOf(hub.collections, level, hub.loading, failed, hub.installed)
-        if (key == shownChips) return
-        shownChips = key
-        chipsHost.removeAllViews()
-        if (!hub.installed) {
-            chipsTitle.visibility = GONE
-            chipsScroll.visibility = GONE
-            return
-        }
-        val chipLp = { LayoutParams(LayoutParams.WRAP_CONTENT, dp(CHIP_H)).apply { marginEnd = dp(8) } }
-        if (level > 0) {
-            chipsHost.addView(
-                makeChip("←", true) { hub.up() },
-                LayoutParams(dp(44), dp(CHIP_H)).apply { marginEnd = dp(8) }
-            )
-        }
-        hub.collections.forEach { node ->
-            chipsHost.addView(
-                makeChip(node.title, false, node.icon, node.browsable) { hub.navigate(node) },
-                chipLp()
-            )
-        }
-        val visible = hub.collections.isNotEmpty() || level > 0 || hub.loading || failed
-        chipsTitle.visibility = if (visible) VISIBLE else GONE
-        chipsScroll.visibility = if (visible) VISIBLE else GONE
-        chipsTitle.text = when {
-            hub.loading -> context.getString(R.string.yam_collections_loading)
-            failed -> context.getString(R.string.yam_collections_unavailable)
-            level == 0 -> context.getString(R.string.yam_collections_root)
-            else -> hub.folderTitle ?: context.getString(R.string.yam_collections_deep)
-        }
-        if (level > 0 || hub.loading) chipsScroll.scrollTo(0, 0)
     }
 
     private fun dp(value: Int): Int =
@@ -427,7 +300,6 @@ class YandexMusicWidgetView(
             btnPlay.setImageResource(R.drawable.ic_play)
             accessBtn.visibility = if (noAccess && YandexMusicHub.installed) VISIBLE else GONE
             main.alpha = 0.6f
-            renderCollections()
             return
         }
         accessBtn.visibility = GONE
@@ -460,7 +332,6 @@ class YandexMusicWidgetView(
             timeElapsedView.text = ""
             timeTotalView.text = ""
         }
-        renderCollections()
     }
 
     private fun formatTime(ms: Long): String {
@@ -495,8 +366,6 @@ class YandexMusicWidgetView(
     }
 
     private companion object {
-        /** Высота чипа коллекции, dp. */
-        const val CHIP_H = 40
         /** Обложка: наибольший и наименьший размер, dp. */
         const val ART_MAX = 84
         const val ART_MIN = 32
