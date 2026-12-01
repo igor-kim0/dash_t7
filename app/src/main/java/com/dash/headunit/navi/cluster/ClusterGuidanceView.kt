@@ -110,9 +110,9 @@ class ClusterGuidanceView(context: Context) : View(context) {
             invalidate()
         }
 
-    /** «Тест» показывает, что играет — подписка на [ClusterMedia] только с этой темой. */
+    /** «Тест» и «M» показывают, что играет — подписка на [ClusterMedia] только с ними. */
     private fun syncMedia() {
-        if (isAttachedToWindow && theme == AppSettings.CLUSTER_THEME_TEST) {
+        if (isAttachedToWindow && (theme == AppSettings.CLUSTER_THEME_TEST || theme == AppSettings.CLUSTER_THEME_M)) {
             ClusterMedia.start(context) { invalidate() }
         } else {
             ClusterMedia.stop()

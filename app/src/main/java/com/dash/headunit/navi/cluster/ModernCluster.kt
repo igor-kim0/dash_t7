@@ -125,21 +125,37 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
         }
     }
 
+    /**
+     * Блоки «Тест» вокруг чужого круга (тема «M», [MCluster]): дата сверху
+     * слева (без часов — они в разрыве шкалы «M»), список поездки слева,
+     * карточка навигации со знаком ограничения справа, что играет, гнёзда
+     * штатных ламп. [cy]/[r] — центр и радиус круга темы; [tripGap] — зазор
+     * от круга до списка поездки (у «M» нет левых дуг).
+     */
+    fun drawSides(c: Canvas, g: Guidance, cx: Float, cy: Float, r: Float, s: Float, tripGap: Float) {
+        mode = ClusterPps.driveMode()
+        drawTopBar(c, s, cx, cy, r, withClock = false)
+        drawTripCard(c, cx, r, s, tripGap)
+        drawRoute(c, g, lx(MODE_X - 14f), s)
+        drawMedia(c, s)
+        drawLampSockets(c, s)
+    }
+
     // ── «Тест»: весь экран ───────────────────────────────────────────
 
     /**
      * Сверху слева: дата, за ней крупные часы — строка прижата правым краем
      * к границе тёмного градиента за левыми дугами (улица — в карточке навигации).
      */
-    private fun drawTopBar(c: Canvas, s: Float, cx: Float, cy: Float, r: Float) {
+    private fun drawTopBar(c: Canvas, s: Float, cx: Float, cy: Float, r: Float, withClock: Boolean = true) {
         val now = java.util.Date()
         val y = BAR_TOP_Y * s
         val day = date.format(now)
-        val time = clock.format(now)
+        val time = if (withClock) clock.format(now) else ""
         text.textSize = 32f * s
         bold.textSize = 60f * s
         val dw = text.measureText(day)
-        val gap = 24f * s
+        val gap = if (withClock) 24f * s else 0f
         val width = dw + gap + bold.measureText(time)
         // Левая граница круга градиента ([drawSide]) на середине высоты часов.
         val gr = r * (1 + SIDE_OUT)
@@ -161,9 +177,9 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
      * средняя скорость. Подписи выровнены по правому краю, значения
      * с единицей — по левому, у общей границы. Справа список кончается до подписей левых дуг.
      */
-    private fun drawTripCard(c: Canvas, cx: Float, r: Float, s: Float) {
+    private fun drawTripCard(c: Canvas, cx: Float, r: Float, s: Float, gap: Float = TRIP_CARD_GAP) {
         val left = EDGE * s
-        val right = cx - r - TRIP_CARD_GAP * s
+        val right = cx - r - gap * s
         if (right - left < 240f * s) return
         val t = ClusterPps.trip()
         val v = CarHub.tripView

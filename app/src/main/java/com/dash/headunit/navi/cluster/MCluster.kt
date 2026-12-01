@@ -28,7 +28,9 @@ import com.dash.headunit.widgets.gearUnknownRaw
  *  - в центре тёмный круглый экран: крупно скорость, под ней ряд
  *    P R N D (горит текущая, у D — номер передачи), ниже три значения —
  *    температура двигателя, литры в баке и запас хода;
- *  - знак ограничения — справа от колодца.
+ *  - слева и справа — блоки как у «Тест» ([ModernCluster.drawSides]):
+ *    дата, поездка, карточка навигации со знаком ограничения, что играет,
+ *    гнёзда штатных ламп.
  *
  * Статичная часть (колодец, кольцо, риски, цифры) — в кэшированном
  * битмапе, перерисовывается только при смене размера. Стрелка сглажена:
@@ -59,6 +61,9 @@ class MCluster(private val view: ClusterGuidanceView) {
 
     private var bg: Bitmap? = null
 
+    /** Боковые блоки «Тест» ([ModernCluster.drawSides]). */
+    private val sides by lazy { ModernCluster(view, full = true) }
+
     /** Положение стрелки, км/ч (сглаженное). */
     private var needle: Float? = null
     private var needleAt = 0L
@@ -85,10 +90,8 @@ class MCluster(private val view: ClusterGuidanceView) {
             now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE))
         canvas.drawText(hm, cx, CLOCK_Y * s, text)
 
-        g.speedLimit?.let {
-            val sx = cx + R_WELL * s + SIGN_GAP * s + SIGN_R * s
-            view.drawSign(canvas, it, g.overspeed, sx, cy, SIGN_R * s)
-        }
+        // Слева и справа — блоки как у «Тест» (знак ограничения — в карточке навигации).
+        sides.drawSides(canvas, g, cx, cy, R_WELL * s, s, TRIP_GAP)
     }
 
     /** Шаг сглаживания стрелки; не догнала — следующий кадр. */
@@ -395,8 +398,8 @@ class MCluster(private val view: ClusterGuidanceView) {
         const val INFO_LINE = 94f
         const val INFO_VALUE = 142f
         const val INFO_LABEL = 170f
-        const val SIGN_GAP = 40f
-        const val SIGN_R = 56f
+        /** Зазор от колодца до списка поездки слева, px. */
+        const val TRIP_GAP = 40f
         private val GEARS = listOf("R", "N", "P", "1", "2", "3", "4", "5", "6", "7")
     }
 }
