@@ -23,7 +23,7 @@ import com.dash.headunit.widgets.gearUnknownRaw
  * Тема приборки «M» (дисплей 1, 1920×720): один спидометр по центру.
  *
  *  - тёмный колодец с металлической кромкой;
- *  - узкое белое кольцо-шкала 0–180 км/ч, разомкнутое снизу, чёрные риски и цифры;
+ *  - узкое белое кольцо-шкала 0–200 км/ч, разомкнутое снизу (концы — сужающиеся лепестки, в разрыве часы), чёрные риски и цифры;
  *  - прямоугольная красная стрелка видна только на кольце — центр закрыт экраном;
  *  - в центре тёмный круглый экран: крупно скорость, под ней ряд
  *    P R N D (горит текущая, у D — номер передачи), ниже три значения —
@@ -75,6 +75,15 @@ class MCluster(private val view: ClusterGuidanceView) {
         if (shown != null) drawNeedle(canvas, cx, cy, s, shown)
 
         drawScreen(canvas, cx, cy, s, target?.let { Math.round(it) })
+
+        // Часы — в разрыве шкалы снизу.
+        text.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        text.textSize = 40f * s
+        text.color = white
+        val now = java.util.Calendar.getInstance()
+        val hm = String.format(java.util.Locale.ROOT, "%d:%02d",
+            now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE))
+        canvas.drawText(hm, cx, CLOCK_Y * s, text)
 
         g.speedLimit?.let {
             val sx = cx + R_WELL * s + SIGN_GAP * s + SIGN_R * s
@@ -145,27 +154,18 @@ class MCluster(private val view: ClusterGuidanceView) {
             intArrayOf(Color.rgb(0xB8, 0xBC, 0xC0), Color.rgb(0xF2, 0xF3, 0xF4), Color.rgb(0xF6, 0xF7, 0xF8), Color.rgb(0xC4, 0xC7, 0xCB)),
             floatArrayOf(ri / ro, (ri / ro + 1f) / 2f - 0.05f, (ri / ro + 1f) / 2f + 0.05f, 1f), Shader.TileMode.CLAMP
         )
-        // Кольцо разомкнуто снизу: от 0 до MAX (с запасом под цифры 0 и MAX),
-        // в разрыве — тёмный колодец.
-        val a0 = START - RING_PAD
-        val sw = SWEEP + 2 * RING_PAD
-        oval.set(cx - mid, cy - mid, cx + mid, cy + mid)
-        stroke.strokeCap = Paint.Cap.BUTT
-        c.drawArc(oval, a0, sw, false, stroke)
+        // Кольцо разомкнуто снизу: за 0 и MAX оно ещё на RING_PAD градусов
+        // плавно сужается к средней линии в острый лепесток — разрыв без
+        // рубленых торцов; в разрыве — тёмный колодец и часы.
+        ringPath(cx, cy, ro, ri)
+        stroke.style = Paint.Style.FILL
+        c.drawPath(needlePath, stroke)
+        stroke.style = Paint.Style.STROKE
         stroke.shader = null
-        // Тонкие тёмные кромки кольца и торцы у разрыва.
+        // Тонкая тёмная кромка по контуру.
         stroke.strokeWidth = 1.5f * s
         stroke.color = Color.rgb(0x30, 0x33, 0x38)
-        oval.set(cx - ro, cy - ro, cx + ro, cy + ro)
-        c.drawArc(oval, a0, sw, false, stroke)
-        oval.set(cx - ri, cy - ri, cx + ri, cy + ri)
-        c.drawArc(oval, a0, sw, false, stroke)
-        for (end in floatArrayOf(a0, a0 + sw)) {
-            val a = Math.toRadians(end.toDouble())
-            val cos = Math.cos(a).toFloat()
-            val sin = Math.sin(a).toFloat()
-            c.drawLine(cx + cos * ri, cy + sin * ri, cx + cos * ro, cy + sin * ro, stroke)
-        }
+        c.drawPath(needlePath, stroke)
 
         // Риски: 20 — длинные, 10 — средние, 5 — короткие; от внешнего края внутрь.
         stroke.color = Color.rgb(0x12, 0x13, 0x15)
@@ -195,12 +195,6 @@ class MCluster(private val view: ClusterGuidanceView) {
             val (cos, sin) = dir(n.toFloat())
             c.drawText(n.toString(), cx + cos * tr, cy + sin * tr - (fm.ascent + fm.descent) / 2, text)
         }
-        // «км/ч» — в разрыве шкалы снизу, под экраном.
-        text.color = grey
-        text.textSize = 26f * s
-        text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        c.drawText("км/ч", cx, KMH_Y * s, text)
-
         // Центральный экран: чёрное стекло с тонкой тёмной рамкой.
         val rs = R_SCREEN * s
         fill.color = Color.rgb(0x1E, 0x20, 0x24)
@@ -218,6 +212,43 @@ class MCluster(private val view: ClusterGuidanceView) {
         stroke.color = Color.argb(0x40, 255, 255, 255)
         val ly = cy + INFO_LINE * s
         c.drawLine(cx - 150f * s, ly, cx + 150f * s, ly, stroke)
+    }
+
+    /**
+     * Контур кольца в [needlePath]: внешняя дуга туда, внутренняя обратно;
+     * на концах (RING_PAD°) обе кромки сходятся к средней линии
+     * (smoothstep) до ширины RING_TIP.
+     */
+    private fun ringPath(cx: Float, cy: Float, ro: Float, ri: Float) {
+        val mid = (ro + ri) / 2f
+        val half = (ro - ri) / 2f
+        val tip = RING_TIP / 2f * view.height / 720f
+        val a0 = START - RING_PAD
+        val a1 = START + SWEEP + RING_PAD
+        val steps = ((a1 - a0) / 1f).toInt()
+        fun halfAt(a: Float): Float {
+            val d = minOf(a - a0, a1 - a) / RING_PAD
+            if (d >= 1f) return half
+            val t = d.coerceIn(0f, 1f)
+            val k = t * t * (3 - 2 * t)
+            return tip + (half - tip) * k
+        }
+        needlePath.reset()
+        for (i in 0..steps) {
+            val a = a0 + (a1 - a0) * i / steps
+            val r = mid + halfAt(a)
+            val rad = Math.toRadians(a.toDouble())
+            val x = cx + Math.cos(rad).toFloat() * r
+            val y = cy + Math.sin(rad).toFloat() * r
+            if (i == 0) needlePath.moveTo(x, y) else needlePath.lineTo(x, y)
+        }
+        for (i in steps downTo 0) {
+            val a = a0 + (a1 - a0) * i / steps
+            val r = mid - halfAt(a)
+            val rad = Math.toRadians(a.toDouble())
+            needlePath.lineTo(cx + Math.cos(rad).toFloat() * r, cy + Math.sin(rad).toFloat() * r)
+        }
+        needlePath.close()
     }
 
     // ── Стрелка ───────────────────────────────────────────────────────
@@ -333,14 +364,16 @@ class MCluster(private val view: ClusterGuidanceView) {
 
     companion object {
         /**
-         * Шкала: 0 слева внизу (120°), по часовой через верх до 180 справа
-         * внизу (60°); снизу разрыв 60°, как у «Тест».
+         * Шкала: 0 слева внизу (120°), по часовой через верх до 200 справа
+         * внизу (60°); снизу разрыв 60°, как у «Тест», в нём часы.
          */
         const val START = 120f
         const val SWEEP = 300f
-        const val MAX = 180f
-        /** Кольцо шире шкалы на столько градусов с каждой стороны. */
-        const val RING_PAD = 6f
+        const val MAX = 200f
+        /** Кольцо продолжается за 0 и MAX на столько градусов, сужаясь в лепесток. */
+        const val RING_PAD = 14f
+        /** Ширина острия лепестка, px. */
+        const val RING_TIP = 3f
         /**
          * Центр и радиусы, px дисплея 1920×720. За счёт разрыва круг опущен:
          * низ колодца уходит за край экрана, концы кольца — выше y = 720.
@@ -351,8 +384,8 @@ class MCluster(private val view: ClusterGuidanceView) {
         const val R_RING_IN = 290f
         const val R_SCREEN = 248f
         const val NEEDLE_HALF_W = 4.5f
-        /** «км/ч» в разрыве шкалы, y. */
-        const val KMH_Y = 700f
+        /** Часы в разрыве шкалы, базовая линия y. */
+        const val CLOCK_Y = 698f
         /** Нижний блок экрана: линия-разделитель, значения, подписи (от центра). */
         const val INFO_LINE = 94f
         const val INFO_VALUE = 142f

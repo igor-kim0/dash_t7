@@ -169,10 +169,10 @@ class ClusterGuidanceView(context: Context) : View(context) {
             val speed = ClusterPps.speedKmh()?.toFloat() ?: d?.speedKmh
             val rpm = (ClusterPps.rpm() ?: d?.rpm)?.toFloat()
             val nr = approach(shownRpm, rpm, RPM_MAX)
-            // «Тест» рисует часы — перерисовать и со сменой минуты.
+            // «Тест» и «M» рисуют часы — перерисовать и со сменой минуты.
             val minute = System.currentTimeMillis() / 60_000
             val changed = nr != shownRpm || speed?.let { Math.round(it) } != speedNow?.let { Math.round(it) } ||
-                (theme == AppSettings.CLUSTER_THEME_TEST && minute != lastMinute)
+                ((theme == AppSettings.CLUSTER_THEME_TEST || theme == AppSettings.CLUSTER_THEME_M) && minute != lastMinute)
             lastMinute = minute
             shownRpm = nr
             speedNow = speed
