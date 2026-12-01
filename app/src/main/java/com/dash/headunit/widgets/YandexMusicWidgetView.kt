@@ -16,16 +16,16 @@ import android.widget.Toast
 import com.dash.headunit.R
 import com.dash.headunit.dashboard.WidgetSettingsStore
 import com.dash.headunit.music.MusicHub
-import com.dash.headunit.music.SpectrumHub
 import com.dash.headunit.music.YandexMusicHub
 import com.dash.headunit.theme.DashTheme
 import com.dash.headunit.theme.ThemeCard
 import com.dash.headunit.ui.DashDialog
 
 /**
- * Виджет «Яндекс Музыка»: обложка трека, транспорт и спектр (по умолчанию
- * включён; коллекций нет — MediaBrowser Яндекс Музыки нас не пускает,
- * белый список Android Auto/часы/Навигатор/Карты, эмулятор 2026-11-03).
+ * Виджет «Яндекс Музыка»: обложка трека и транспорт. Коллекций нет —
+ * MediaBrowser Яндекс Музыки нас не пускает (белый список Android
+ * Auto/часы/Навигатор/Карты, эмулятор 2026-11-03); спектр — отдельный
+ * виджет [SpectrumWidgetView].
  *
  * Работает с сессией приложения Яндекс Музыки на самом ГУ — берёт её из
  * [YandexMusicHub]. Обложка приходит с сессии (bitmap или отдельно
@@ -41,14 +41,6 @@ class YandexMusicWidgetView(
     settingsStore: WidgetSettingsStore? = null
 ) : LinearLayout(context) {
 
-    /** Блок спектра (опция виджета); null — выключен. */
-    private val spectrum: SpectrumView? =
-        if (settingsStore != null && SpectrumView.isOn(settingsStore, widgetId, default = true)) {
-            SpectrumView(context, theme, SpectrumView.style(settingsStore, widgetId))
-        } else {
-            null
-        }
-    private val spectrumKey = "ymusic:$widgetId"
 
     private val artView = ImageView(context)
     private val titleView = TextView(context)
@@ -163,16 +155,12 @@ class YandexMusicWidgetView(
         main.addView(controls, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
         addView(main, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        spectrum?.let {
-            it.minimumHeight = dp(32)
-            addView(it, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
-        }
         render()
     }
 
     /**
      * Обложка — по месту: не больше [ART_MAX] dp, но и не выше строки
-     * виджета (минус спектр) и не шире, чем остаётся после кнопок
+     * виджета и не шире, чем остаётся после кнопок
      * и минимума под тексты. Раньше была всегда 84 dp и в низком/узком
      * виджете вылезала за рамку.
      */
@@ -180,7 +168,6 @@ class YandexMusicWidgetView(
         var size = dp(ART_MAX)
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             var h = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
-            if (spectrum != null) h -= dp(32 + 8)
             size = minOf(size, h)
         }
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
@@ -282,7 +269,6 @@ class YandexMusicWidgetView(
 
     private fun render() {
         val d = YandexMusicHub.data
-        if (spectrum != null) SpectrumHub.setPlaying(spectrumKey, d?.playing == true)
         if (d == null) {
             shownArt = null
             artView.setImageDrawable(null)
@@ -361,7 +347,6 @@ class YandexMusicWidgetView(
     override fun onDetachedFromWindow() {
         MusicHub.removeListener(hubListener)
         YandexMusicHub.removeListener(hubListener)
-        SpectrumHub.clearPlaying(spectrumKey)
         super.onDetachedFromWindow()
     }
 

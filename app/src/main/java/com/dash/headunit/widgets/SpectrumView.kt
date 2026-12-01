@@ -16,7 +16,7 @@ import com.dash.headunit.theme.DashTheme
 import kotlin.math.min
 
 /**
- * Блок спектра в виджетах музыки. Полосы — из [SpectrumHub]
+ * Спектр — виджет «Спектр» ([SpectrumWidgetView]). Полосы — из [SpectrumHub]
  * (реальный звук или имитация), пять видов отрисовки ([STYLES]).
  */
 class SpectrumView(
@@ -237,8 +237,6 @@ class SpectrumView(
     }
 
     companion object {
-        /** Опция виджета: "on" / "off". */
-        const val OPT_SPECTRUM = "spectrum"
         const val OPT_SPECTRUM_STYLE = "spectrum_style"
 
         const val STYLE_BARS = "bars"
@@ -247,10 +245,6 @@ class SpectrumView(
         const val STYLE_MIRROR = "mirror"
         const val STYLE_DOTS = "dots"
         val STYLES = listOf(STYLE_BARS, STYLE_LEDS, STYLE_WAVE, STYLE_MIRROR, STYLE_DOTS)
-
-        /** [default] — пока не настраивали (у «Яндекс Музыки» спектр включён сразу). */
-        fun isOn(store: WidgetSettingsStore, widgetId: String, default: Boolean = false): Boolean =
-            store.getOption(widgetId, OPT_SPECTRUM, if (default) "on" else "off") == "on"
 
         fun style(store: WidgetSettingsStore, widgetId: String): String =
             store.getOption(widgetId, OPT_SPECTRUM_STYLE, STYLE_BARS).takeIf { it in STYLES } ?: STYLE_BARS

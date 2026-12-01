@@ -45,7 +45,6 @@
     <string name="cc_theme_classic">Классическая</string>
     <string name="cc_theme_retro">Ретро</string>
     <string name="set_look_title">Вид виджета</string>
-    <string name="spectrum_show">Показывать спектр</string>
     <string name="spectrum_simulated_hint">Если звук недоступен приложению (например, Bluetooth идёт мимо Android), спектр имитируется.</string>
     <string name="spectrum_style_title">Вид спектра</string>
     <string name="spectrum_style_bars">Столбцы</string>

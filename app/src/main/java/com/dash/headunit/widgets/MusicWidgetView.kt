@@ -15,7 +15,6 @@ import android.widget.Toast
 import com.dash.headunit.R
 import com.dash.headunit.dashboard.WidgetSettingsStore
 import com.dash.headunit.music.MusicHub
-import com.dash.headunit.music.SpectrumHub
 import com.dash.headunit.ui.DashDialog
 import com.dash.headunit.theme.DashTheme
 import com.dash.headunit.theme.ThemeCard
@@ -37,13 +36,6 @@ class MusicWidgetView(
     settingsStore: WidgetSettingsStore? = null
 ) : LinearLayout(context) {
 
-    /** Блок спектра (опция виджета); null — выключен. */
-    private val spectrum: SpectrumView? =
-        if (settingsStore != null && SpectrumView.isOn(settingsStore, widgetId)) {
-            SpectrumView(context, theme, SpectrumView.style(settingsStore, widgetId))
-        } else {
-            null
-        }
 
     private val artView = ImageView(context)
     private val sourceView = TextView(context)
@@ -59,7 +51,6 @@ class MusicWidgetView(
     private val accessBtn = Button(context)
 
     private val hubListener: () -> Unit = { render() }
-    private val spectrumKey = "music:$widgetId"
 
     init {
         orientation = VERTICAL
@@ -165,10 +156,6 @@ class MusicWidgetView(
         controls.addView(btnNext)
         main.addView(controls, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(main, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        spectrum?.let {
-            it.minimumHeight = dp(32)
-            addView(it, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
-        }
 
         render()
     }
@@ -257,7 +244,6 @@ class MusicWidgetView(
 
     private fun render() {
         val d = MusicHub.data
-        if (spectrum != null) SpectrumHub.setPlaying(spectrumKey, d?.playing == true)
         if (d == null) {
             artView.setImageDrawable(null)
             shownArtKey = null
@@ -348,7 +334,6 @@ class MusicWidgetView(
 
     override fun onDetachedFromWindow() {
         MusicHub.removeListener(hubListener)
-        SpectrumHub.clearPlaying(spectrumKey)
         super.onDetachedFromWindow()
     }
 }

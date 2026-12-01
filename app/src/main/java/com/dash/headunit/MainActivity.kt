@@ -1549,8 +1549,8 @@ class MainActivity : AppCompatActivity() {
                     WidgetType.COMBO -> {
                         { showClockSettings(spec.widgetId) }
                     }
-                    WidgetType.MUSIC, WidgetType.YANDEX_MUSIC, WidgetType.SPECTRUM -> {
-                        { showMusicSettings(spec.widgetId, spec.type) }
+                    WidgetType.SPECTRUM -> {
+                        { showSpectrumSettings(spec.widgetId) }
                     }
                     WidgetType.SCREENSAVER -> {
                         { showScreensaverSettings(spec.widgetId) }
@@ -2111,14 +2111,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Настройки виджетов музыки и «Спектра»: блок спектра и его вид
-     * ([SpectrumView.STYLES]), вид/фон плитки. Спектру нужен RECORD_AUDIO —
-     * без него (или если звук идёт мимо микшера Android) рисуется имитация.
+     * Настройки виджета «Спектр»: вид ([SpectrumView.STYLES]) и плитка.
+     * Нужен RECORD_AUDIO — без него (или если звук идёт мимо микшера
+     * Android) рисуется имитация.
      */
-    private fun showMusicSettings(widgetId: String, type: WidgetType) {
-        // Виджет «Спектр» — спектр и есть, выключателя нет.
-        val only = type == WidgetType.SPECTRUM
-        var spectrumOn = only || SpectrumView.isOn(settingsStore, widgetId, default = type == WidgetType.YANDEX_MUSIC)
+    private fun showSpectrumSettings(widgetId: String) {
         var selected = SpectrumView.STYLES.indexOf(SpectrumView.style(settingsStore, widgetId)).coerceAtLeast(0)
         val styleLabels = listOf(
             R.string.spectrum_style_bars,
@@ -2129,21 +2126,16 @@ class MainActivity : AppCompatActivity() {
         ).map { getString(it) }
         val list = SettingsList(this, theme)
             .section(getString(R.string.spectrum_section))
-            .let {
-                if (only) it
-                else it.switch(R.drawable.ic_spectrum, getString(R.string.spectrum_show), null, spectrumOn) { spectrumOn = it }
-            }
             .segmented(R.drawable.ic_palette, getString(R.string.spectrum_style_title), null, styleLabels, selected) {
                 selected = it
             }
             .hint(getString(R.string.spectrum_simulated_hint))
             .column()
         val saveTile = list.tileSection(widgetId)
-        showWidgetSettings(type, list, 1400) {
-            settingsStore.setOption(widgetId, SpectrumView.OPT_SPECTRUM, if (spectrumOn) "on" else "off")
+        showWidgetSettings(WidgetType.SPECTRUM, list, 1400) {
             settingsStore.setOption(widgetId, SpectrumView.OPT_SPECTRUM_STYLE, SpectrumView.STYLES[selected])
             saveTile()
-            if (spectrumOn && !SpectrumHub.hasAudioPermission(this)) {
+            if (!SpectrumHub.hasAudioPermission(this)) {
                 ActivityCompat.requestPermissions(
                     this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_SPECTRUM_AUDIO
                 )
