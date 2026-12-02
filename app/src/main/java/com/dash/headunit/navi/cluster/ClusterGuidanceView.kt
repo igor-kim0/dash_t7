@@ -119,6 +119,20 @@ class ClusterGuidanceView(context: Context) : View(context) {
         }
     }
 
+    /**
+     * Прозрачное окно над Яндексом на приборке ([ClusterOverlay]): только
+     * блок [MapSpeedBlock] справа снизу, вокруг — карта.
+     */
+    var overMap = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    private val mapBlock by lazy { MapSpeedBlock(this) }
+    private var mapKey = ""
+
     /** Своя тема (не «Штатная») — рисуем свой тахометр. */
     val custom: Boolean
         get() = theme != AppSettings.CLUSTER_THEME_STOCK
@@ -171,8 +185,14 @@ class ClusterGuidanceView(context: Context) : View(context) {
             val nr = approach(shownRpm, rpm, RPM_MAX)
             // «Тест» и «M» рисуют часы — перерисовать и со сменой минуты.
             val minute = System.currentTimeMillis() / 60_000
-            val changed = nr != shownRpm || speed?.let { Math.round(it) } != speedNow?.let { Math.round(it) } ||
+            var changed = nr != shownRpm || speed?.let { Math.round(it) } != speedNow?.let { Math.round(it) } ||
                 ((theme == AppSettings.CLUSTER_THEME_TEST || theme == AppSettings.CLUSTER_THEME_M) && minute != lastMinute)
+            if (overMap) {
+                // Блок над картой: топливо/ОЖ/запас — прямо из ClusterPps, без подписчиков.
+                val key = mapBlock.key(guidance, speed)
+                if (key != mapKey) changed = true
+                mapKey = key
+            }
             lastMinute = minute
             shownRpm = nr
             speedNow = speed
@@ -254,6 +274,11 @@ class ClusterGuidanceView(context: Context) : View(context) {
     private val dst = RectF()
 
     override fun onDraw(canvas: Canvas) {
+        if (overMap && !calibration) {
+            canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+            if (!blank) mapBlock.draw(canvas, guidance, sweepSpeed?.toFloat() ?: speedNow)
+            return
+        }
         if (custom && !calibration && !blank) {
             val g = guidance ?: Guidance()
             if (theme == AppSettings.CLUSTER_THEME_R8) {
