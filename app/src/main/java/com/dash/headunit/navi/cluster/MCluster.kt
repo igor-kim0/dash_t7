@@ -15,6 +15,7 @@ import com.dash.headunit.car.CarHub
 import com.dash.headunit.car.HuBrightness
 import com.dash.headunit.car.ClusterPps
 import com.dash.headunit.car.CoolantCalibration
+import com.dash.headunit.car.DriveMode
 import com.dash.headunit.widgets.engineTempColor
 import com.dash.headunit.widgets.fuelLevelColor
 import com.dash.headunit.widgets.gearIndex
@@ -47,6 +48,7 @@ class MCluster(private val view: ClusterGuidanceView) {
     private val red = Color.rgb(0xE8, 0x1C, 0x24)
     private val amber = Color.rgb(0xFF, 0xB3, 0x00)
     private val green = Color.rgb(0x66, 0xBB, 0x6A)
+    private val blue = Color.rgb(0x64, 0xB5, 0xF6)
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -90,6 +92,7 @@ class MCluster(private val view: ClusterGuidanceView) {
 
         // На старте — пробег стрелки по всей шкале (виду: 0..SPEED_MAX → 0..MAX).
         val target = sweepSpeed?.let { it * MAX / ModernCluster.SPEED_MAX } ?: speed
+        drawGlow(canvas, cx, cy, s)
         val shown = step(target)
         if (shown != null) drawNeedle(canvas, cx, cy, s, shown)
 
@@ -302,6 +305,44 @@ class MCluster(private val view: ClusterGuidanceView) {
         needlePath.close()
     }
 
+    // ── Подсветка режима ──────────────────────────────────────────────
+
+    private var glowShader: Shader? = null
+    private var glowKey = 0L
+
+    /**
+     * Лёгкое рассеянное свечение от кромки центрального экрана цветом
+     * режима движения (a00d): ECO — зелёный, NORMAL — голубой, SPORT —
+     * красный, внедорожные — янтарь; режим неизвестен — без свечения.
+     * Наружу — на кольцо, чуть внутрь — по краю экрана.
+     */
+    private fun drawGlow(c: Canvas, cx: Float, cy: Float, s: Float) {
+        val col = when (ClusterPps.driveMode()) {
+            DriveMode.ECO -> green
+            DriveMode.NORMAL -> blue
+            DriveMode.SPORT -> red
+            DriveMode.SNOW, DriveMode.MUD, DriveMode.SAND -> amber
+            null -> return
+        }
+        val rs = R_SCREEN * s
+        val r = rs + GLOW_OUT * s
+        val key = ((col.toLong() * 31 + r.toBits()) * 31 + cx.toBits()) * 2 + (if (night) 1 else 0)
+        val sh = glowShader?.takeIf { key == glowKey } ?: run {
+            // Днём на белом кольце свечение заметнее — чуть слабее.
+            val a = if (night) 0x80 else 0x60
+            fun c(alpha: Int) = Color.argb(alpha, Color.red(col), Color.green(col), Color.blue(col))
+            RadialGradient(
+                cx, cy, r,
+                intArrayOf(c(0), c(0), c(a / 2), c(a), c(a / 3), c(0)),
+                floatArrayOf(0f, (rs - GLOW_IN * s) / r, (rs - 4f * s) / r, rs / r, (rs + GLOW_OUT * s * 0.35f) / r, 1f),
+                Shader.TileMode.CLAMP
+            ).also { glowShader = it; glowKey = key }
+        }
+        fill.shader = sh
+        c.drawCircle(cx, cy, r, fill)
+        fill.shader = null
+    }
+
     // ── Стрелка ───────────────────────────────────────────────────────
 
     /** Прямоугольная красная стрелка от экрана до рисок. */
@@ -423,6 +464,9 @@ class MCluster(private val view: ClusterGuidanceView) {
         const val MAX = 200f
         /** Постоянная сглаживания стрелки, мс: больше интервала опроса (150 мс), чтобы ступеньки сливались. */
         const val NEEDLE_TAU_MS = 250f
+        /** Свечение режима: на сколько px уходит наружу от экрана и внутрь него. */
+        const val GLOW_OUT = 70f
+        const val GLOW_IN = 26f
         /** Как часто перечитывать день/ночь ГУ, мс. */
         const val NIGHT_POLL_MS = 5000L
         /** Кольцо продолжается за 0 и MAX на столько градусов, сужаясь в лепесток. */
