@@ -12,6 +12,7 @@ import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.TextPaint
 import com.dash.headunit.car.CarHub
+import com.dash.headunit.car.HuBrightness
 import com.dash.headunit.car.ClusterPps
 import com.dash.headunit.car.CoolantCalibration
 import com.dash.headunit.widgets.engineTempColor
@@ -31,6 +32,8 @@ import com.dash.headunit.widgets.gearUnknownRaw
  *  - слева и справа — блоки как у «Тест» ([ModernCluster.drawSides]):
  *    дата, поездка, карточка навигации со знаком ограничения, что играет,
  *    гнёзда штатных ламп.
+ *
+ * Ночью (флаг день/ночь ГУ) кольцо тёмное, риски и цифры светлые.
  *
  * Статичная часть (колодец, кольцо, риски, цифры) — в кэшированном
  * битмапе, перерисовывается только при смене размера. Стрелка сглажена:
@@ -60,6 +63,16 @@ class MCluster(private val view: ClusterGuidanceView) {
     private val oval = RectF()
 
     private var bg: Bitmap? = null
+    /** Для какого режима нарисован [bg]. */
+    private var bgNight = false
+
+    /**
+     * Ночь по флагу день/ночь ГУ (Desay 5,1) — тот же, по которому ГУ
+     * переключает подсветку (датчик света / фары). Ночью кольцо тёмное,
+     * риски и цифры светлые — белое кольцо в темноте слепит.
+     */
+    private var night = false
+    private var nightReadAt = 0L
 
     /** Боковые блоки «Тест» ([ModernCluster.drawSides]). */
     private val sides by lazy { ModernCluster(view, full = true) }
@@ -72,6 +85,7 @@ class MCluster(private val view: ClusterGuidanceView) {
         val s = view.height / 720f
         val cx = view.width / 2f
         val cy = CY * s
+        pollNight()
         canvas.drawBitmap(ensureBg(s) ?: return, 0f, 0f, bmpPaint)
 
         // На старте — пробег стрелки по всей шкале (виду: 0..SPEED_MAX → 0..MAX).
@@ -120,17 +134,36 @@ class MCluster(private val view: ClusterGuidanceView) {
         return next?.coerceIn(0f, MAX)
     }
 
+    /**
+     * Раз в [NIGHT_POLL_MS] перечитать день/ночь (чтение шины — на потоке
+     * [HuBrightness.io]); сменился режим — перерисовать. Кадры идут минимум
+     * раз в минуту (часы), так что на стоянке смена видна не позже минуты.
+     */
+    private fun pollNight() {
+        val now = SystemClock.uptimeMillis()
+        if (nightReadAt != 0L && now - nightReadAt < NIGHT_POLL_MS) return
+        nightReadAt = now
+        HuBrightness.readAsync(view.context) { st ->
+            val n = st?.isNight ?: return@readAsync
+            if (n != night) {
+                night = n
+                view.invalidate()
+            }
+        }
+    }
+
     // ── Статичный слой ────────────────────────────────────────────────
 
     private fun ensureBg(s: Float): Bitmap? {
         val w = view.width
         val h = view.height
         if (w <= 0 || h <= 0) return null
-        bg?.let { if (it.width == w && it.height == h) return it }
+        bg?.let { if (it.width == w && it.height == h && bgNight == night) return it }
         bg?.recycle()
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         drawStatic(Canvas(b), w / 2f, CY * s, s)
         bg = b
+        bgNight = night
         return b
     }
 
@@ -162,7 +195,8 @@ class MCluster(private val view: ClusterGuidanceView) {
         stroke.strokeWidth = ro - ri
         stroke.shader = RadialGradient(
             cx, cy, ro,
-            intArrayOf(Color.rgb(0xB8, 0xBC, 0xC0), Color.rgb(0xF2, 0xF3, 0xF4), Color.rgb(0xF6, 0xF7, 0xF8), Color.rgb(0xC4, 0xC7, 0xCB)),
+            if (night) intArrayOf(Color.rgb(0x16, 0x18, 0x1B), Color.rgb(0x26, 0x29, 0x2E), Color.rgb(0x29, 0x2C, 0x31), Color.rgb(0x18, 0x1A, 0x1D))
+            else intArrayOf(Color.rgb(0xB8, 0xBC, 0xC0), Color.rgb(0xF2, 0xF3, 0xF4), Color.rgb(0xF6, 0xF7, 0xF8), Color.rgb(0xC4, 0xC7, 0xCB)),
             floatArrayOf(ri / ro, (ri / ro + 1f) / 2f - 0.05f, (ri / ro + 1f) / 2f + 0.05f, 1f), Shader.TileMode.CLAMP
         )
         // Кольцо разомкнуто снизу: за 0 и MAX оно ещё на RING_PAD градусов
@@ -175,11 +209,11 @@ class MCluster(private val view: ClusterGuidanceView) {
         stroke.shader = null
         // Тонкая тёмная кромка по контуру.
         stroke.strokeWidth = 1.5f * s
-        stroke.color = Color.rgb(0x30, 0x33, 0x38)
+        stroke.color = if (night) Color.rgb(0x4A, 0x4E, 0x55) else Color.rgb(0x30, 0x33, 0x38)
         c.drawPath(needlePath, stroke)
 
         // Риски: 20 — длинные, 10 — средние, 5 — короткие; от внешнего края внутрь.
-        stroke.color = Color.rgb(0x12, 0x13, 0x15)
+        stroke.color = if (night) Color.rgb(0xB4, 0xB8, 0xBE) else Color.rgb(0x12, 0x13, 0x15)
         stroke.strokeCap = Paint.Cap.BUTT
         var v = 0
         while (v <= MAX.toInt()) {
@@ -199,7 +233,8 @@ class MCluster(private val view: ClusterGuidanceView) {
         // Цифры — чёрные, без наклона, под рисками: кратные 20 — крупно,
         // 10, 30, 50… — мелко. Центр цифры сдвинут внутрь на полуразмер её
         // рамки по направлению луча, чтобы не наезжала на риски.
-        text.color = Color.rgb(0x10, 0x11, 0x13)
+        // Ночью — светло-серые, не чисто белые: меньше слепят.
+        text.color = if (night) Color.rgb(0xCC, 0xD0, 0xD5) else Color.rgb(0x10, 0x11, 0x13)
         text.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         for (n in 0..MAX.toInt() step 10) {
             val major = n % 20 == 0
@@ -388,6 +423,8 @@ class MCluster(private val view: ClusterGuidanceView) {
         const val MAX = 200f
         /** Постоянная сглаживания стрелки, мс: больше интервала опроса (150 мс), чтобы ступеньки сливались. */
         const val NEEDLE_TAU_MS = 250f
+        /** Как часто перечитывать день/ночь ГУ, мс. */
+        const val NIGHT_POLL_MS = 5000L
         /** Кольцо продолжается за 0 и MAX на столько градусов, сужаясь в лепесток. */
         const val RING_PAD = 14f
         /** Ширина острия лепестка, px. */
