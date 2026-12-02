@@ -314,7 +314,7 @@ class MCluster(private val view: ClusterGuidanceView) {
      * Лёгкое рассеянное свечение от кромки центрального экрана цветом
      * режима движения (a00d): ECO — зелёный, NORMAL — голубой, SPORT —
      * красный, внедорожные — янтарь; режим неизвестен — без свечения.
-     * Наружу — на кольцо, чуть внутрь — по краю экрана.
+     * Только наружу от рамки экрана — на кольцо; внутрь экрана не заходит.
      */
     private fun drawGlow(c: Canvas, cx: Float, cy: Float, s: Float) {
         val col = when (ClusterPps.driveMode()) {
@@ -325,7 +325,8 @@ class MCluster(private val view: ClusterGuidanceView) {
             null -> return
         }
         val rs = R_SCREEN * s
-        val r = rs + GLOW_OUT * s
+        val r0 = rs + 7f * s // внешний край рамки экрана
+        val r = r0 + GLOW_OUT * s
         val key = ((col.toLong() * 31 + r.toBits()) * 31 + cx.toBits()) * 2 + (if (night) 1 else 0)
         val sh = glowShader?.takeIf { key == glowKey } ?: run {
             // Днём на белом кольце свечение заметнее — чуть слабее.
@@ -333,8 +334,9 @@ class MCluster(private val view: ClusterGuidanceView) {
             fun c(alpha: Int) = Color.argb(alpha, Color.red(col), Color.green(col), Color.blue(col))
             RadialGradient(
                 cx, cy, r,
-                intArrayOf(c(0), c(0), c(a / 2), c(a), c(a / 3), c(0)),
-                floatArrayOf(0f, (rs - GLOW_IN * s) / r, (rs - 4f * s) / r, rs / r, (rs + GLOW_OUT * s * 0.35f) / r, 1f),
+                // Внутрь экрана не заходит: до рамки прозрачно, от рамки — наружу.
+                intArrayOf(c(0), c(0), c(a), c(a / 3), c(0)),
+                floatArrayOf(0f, r0 / r - 0.002f, r0 / r, (r0 + (r - r0) * 0.35f) / r, 1f),
                 Shader.TileMode.CLAMP
             ).also { glowShader = it; glowKey = key }
         }
@@ -464,9 +466,8 @@ class MCluster(private val view: ClusterGuidanceView) {
         const val MAX = 200f
         /** Постоянная сглаживания стрелки, мс: больше интервала опроса (150 мс), чтобы ступеньки сливались. */
         const val NEEDLE_TAU_MS = 250f
-        /** Свечение режима: на сколько px уходит наружу от экрана и внутрь него. */
+        /** Свечение режима: на сколько px уходит наружу от рамки экрана. */
         const val GLOW_OUT = 70f
-        const val GLOW_IN = 26f
         /** Как часто перечитывать день/ночь ГУ, мс. */
         const val NIGHT_POLL_MS = 5000L
         /** Кольцо продолжается за 0 и MAX на столько градусов, сужаясь в лепесток. */
