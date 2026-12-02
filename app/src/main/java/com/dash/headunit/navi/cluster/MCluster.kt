@@ -94,16 +94,24 @@ class MCluster(private val view: ClusterGuidanceView) {
         sides.drawSides(canvas, g, cx, cy, R_WELL * s, s, TRIP_GAP)
     }
 
-    /** Шаг сглаживания стрелки; не догнала — следующий кадр. */
+    /**
+     * Шаг сглаживания стрелки; не догнала — следующий кадр.
+     * Сглаживание по времени (постоянная [NEEDLE_TAU_MS]), а не по кадрам:
+     * скорость приходит целыми км/ч раз в ~150 мс, и при доле за кадр
+     * стрелка рывком догоняла каждую ступеньку и стояла до следующей.
+     */
     private fun step(target: Float?): Float? {
         val now = SystemClock.uptimeMillis()
         val cur = needle
+        // Стрелка стояла (кадров не было) — считаем от одного кадра, без прыжка в цель.
+        val dt = (now - needleAt).let { if (it > 100) 16L else it }.toFloat()
         val next = when {
             target == null -> null
-            cur == null || now - needleAt > 500 -> target
+            cur == null -> target
             else -> {
-                val n = cur + (target - cur) * 0.3f
-                if (Math.abs(target - n) < 0.3f) target else n
+                val k = 1f - Math.exp((-dt / NEEDLE_TAU_MS).toDouble()).toFloat()
+                val n = cur + (target - cur) * k
+                if (Math.abs(target - n) < 0.05f) target else n
             }
         }
         needle = next
@@ -378,6 +386,8 @@ class MCluster(private val view: ClusterGuidanceView) {
         const val START = 120f
         const val SWEEP = 300f
         const val MAX = 200f
+        /** Постоянная сглаживания стрелки, мс: больше интервала опроса (150 мс), чтобы ступеньки сливались. */
+        const val NEEDLE_TAU_MS = 250f
         /** Кольцо продолжается за 0 и MAX на столько градусов, сужаясь в лепесток. */
         const val RING_PAD = 14f
         /** Ширина острия лепестка, px. */
