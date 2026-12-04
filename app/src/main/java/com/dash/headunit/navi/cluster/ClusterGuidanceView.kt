@@ -96,7 +96,7 @@ class ClusterGuidanceView(context: Context) : View(context) {
      * Тема приборки ([AppSettings.clusterTheme]): [AppSettings.CLUSTER_THEME_STOCK] —
      * карточка маршрута поверх штатных приборов; своя тема
      * («Ретро» — [com.dash.headunit.widgets.RetroSpeedometerView], [R8Cluster],
-     * «Тест» — [ModernCluster], «M» — [MCluster]) — свой прибор вместо карточки;
+     * «Тест» — [ModernCluster], «M» — [MCluster], «S» — [SCluster]) — свой прибор вместо карточки;
      * штатные приборы при этом прячет [ClusterGauges].
      */
     var theme: Int = AppSettings.CLUSTER_THEME_STOCK
@@ -149,6 +149,7 @@ class ClusterGuidanceView(context: Context) : View(context) {
     private val r8Painter by lazy { R8Cluster(this) }
     private val testPainter by lazy { ModernCluster(this, full = true) }
     private val mPainter by lazy { MCluster(this) }
+    private val sPainter by lazy { SCluster(this) }
 
     /** Начало пробега стрелки при включении темы (0 — ещё не было). */
     private var sweepAt = 0L
@@ -186,7 +187,9 @@ class ClusterGuidanceView(context: Context) : View(context) {
             // «Тест» и «M» рисуют часы — перерисовать и со сменой минуты.
             val minute = System.currentTimeMillis() / 60_000
             var changed = nr != shownRpm || speed?.let { Math.round(it) } != speedNow?.let { Math.round(it) } ||
-                ((theme == AppSettings.CLUSTER_THEME_TEST || theme == AppSettings.CLUSTER_THEME_M) && minute != lastMinute)
+                ((theme == AppSettings.CLUSTER_THEME_TEST || theme == AppSettings.CLUSTER_THEME_M) && minute != lastMinute) ||
+                // «S»: лампы-светодиоды (поворотники мигают) и мигающее двоеточие часов — каждый опрос.
+                theme == AppSettings.CLUSTER_THEME_S
             if (overMap) {
                 // Блок над картой: топливо/ОЖ/запас — прямо из ClusterPps, без подписчиков.
                 val key = mapBlock.key(guidance, speed)
@@ -285,6 +288,8 @@ class ClusterGuidanceView(context: Context) : View(context) {
                 r8Painter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
             } else if (theme == AppSettings.CLUSTER_THEME_M) {
                 mPainter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
+            } else if (theme == AppSettings.CLUSTER_THEME_S) {
+                sPainter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
             } else if (theme == AppSettings.CLUSTER_THEME_TEST) {
                 testPainter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
             } else {

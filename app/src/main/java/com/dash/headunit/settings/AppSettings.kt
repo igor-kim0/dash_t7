@@ -58,7 +58,9 @@ object AppSettings {
      * по центру тахометр, справа два малых индикатора (ОЖ и топливо);
      * [CLUSTER_THEME_TEST] — «Тест»: круглый тахометр на весь экран
      * ([com.dash.headunit.navi.cluster.ModernCluster]); [CLUSTER_THEME_M] — «M»:
-     * спидометр с белым кольцом и экраном в центре ([com.dash.headunit.navi.cluster.MCluster]).
+     * спидометр с белым кольцом и экраном в центре ([com.dash.headunit.navi.cluster.MCluster]);
+     * [CLUSTER_THEME_S] — «S»: «разобранная» приборка — плата с семисегментными
+     * индикаторами и светодиодами ([com.dash.headunit.navi.cluster.SCluster]).
      * Во всех своих темах штатный слой приборки спрятан
      * ([com.dash.headunit.navi.cluster.ClusterGauges]). Рисуется в окне
      * маршрута на приборке, т. е. при [clusterNavi].
@@ -77,6 +79,7 @@ object AppSettings {
     const val CLUSTER_THEME_R8 = 2
     const val CLUSTER_THEME_TEST = 3
     const val CLUSTER_THEME_M = 4
+    const val CLUSTER_THEME_S = 5
 
     /**
      * Сколько дней хранить журнал поездок ([TripTracker]):
