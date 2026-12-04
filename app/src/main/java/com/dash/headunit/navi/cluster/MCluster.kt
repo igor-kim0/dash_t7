@@ -27,6 +27,8 @@ import com.dash.headunit.widgets.gearUnknownRaw
  *  - тёмный колодец с металлической кромкой;
  *  - узкое белое кольцо-шкала 0–200 км/ч, разомкнутое снизу (концы — сужающиеся лепестки, в разрыве часы), чёрные риски и цифры;
  *  - прямоугольная красная стрелка видна только на кольце — центр закрыт экраном;
+ *  - по краю экрана — тахометр: мелкие цифры 0–8 (тыс. об/мин) на дуге
+ *    напротив 30–170 км/ч, по дуге ходит белый маркер оборотов;
  *  - в центре тёмный круглый экран: крупно скорость, под ней ряд
  *    P R N D (горит текущая, у D — номер передачи), ниже три значения —
  *    температура двигателя, литры в баке и запас хода;
@@ -83,7 +85,8 @@ class MCluster(private val view: ClusterGuidanceView) {
     private var needle: Float? = null
     private var needleAt = 0L
 
-    fun draw(canvas: Canvas, g: Guidance, speed: Float?, sweepSpeed: Int?) {
+    /** [rpm] — уже сглаженные обороты (и пробег на старте), null — нет данных. */
+    fun draw(canvas: Canvas, g: Guidance, speed: Float?, rpm: Float?, sweepSpeed: Int?) {
         val s = view.height / 720f
         val cx = view.width / 2f
         val cy = CY * s
@@ -97,6 +100,7 @@ class MCluster(private val view: ClusterGuidanceView) {
         if (shown != null) drawNeedle(canvas, cx, cy, s, shown)
 
         drawScreen(canvas, cx, cy, s, target?.let { Math.round(it) })
+        if (rpm != null) drawRpmMarker(canvas, cx, cy, s, rpm)
 
         // Часы — в разрыве шкалы снизу.
         text.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
@@ -198,7 +202,7 @@ class MCluster(private val view: ClusterGuidanceView) {
         stroke.strokeWidth = ro - ri
         stroke.shader = RadialGradient(
             cx, cy, ro,
-            if (night) intArrayOf(Color.rgb(0x16, 0x18, 0x1B), Color.rgb(0x26, 0x29, 0x2E), Color.rgb(0x29, 0x2C, 0x31), Color.rgb(0x18, 0x1A, 0x1D))
+            if (night) intArrayOf(Color.rgb(0x0C, 0x0D, 0x0F), Color.rgb(0x15, 0x17, 0x1A), Color.rgb(0x17, 0x19, 0x1C), Color.rgb(0x0D, 0x0E, 0x10))
             else intArrayOf(Color.rgb(0xB8, 0xBC, 0xC0), Color.rgb(0xF2, 0xF3, 0xF4), Color.rgb(0xF6, 0xF7, 0xF8), Color.rgb(0xC4, 0xC7, 0xCB)),
             floatArrayOf(ri / ro, (ri / ro + 1f) / 2f - 0.05f, (ri / ro + 1f) / 2f + 0.05f, 1f), Shader.TileMode.CLAMP
         )
@@ -261,6 +265,8 @@ class MCluster(private val view: ClusterGuidanceView) {
         c.drawCircle(cx, cy, rs, fill)
         fill.shader = null
 
+        drawRpmScale(c, cx, cy, s)
+
         // Разделитель над нижним блоком.
         stroke.strokeWidth = 1.5f * s
         stroke.color = Color.argb(0x40, 255, 255, 255)
@@ -314,7 +320,8 @@ class MCluster(private val view: ClusterGuidanceView) {
      * Лёгкое рассеянное свечение от кромки центрального экрана цветом
      * режима движения (a00d): ECO — зелёный, NORMAL — голубой, SPORT —
      * красный, внедорожные — янтарь; режим неизвестен — без свечения.
-     * Только наружу от рамки экрана — на кольцо; внутрь экрана не заходит.
+     * Только в тёмном зазоре между рамкой экрана и кольцом шкалы: внутрь
+     * экрана и на фон цифр не заходит.
      */
     private fun drawGlow(c: Canvas, cx: Float, cy: Float, s: Float) {
         val col = when (ClusterPps.driveMode()) {
@@ -326,11 +333,11 @@ class MCluster(private val view: ClusterGuidanceView) {
         }
         val rs = R_SCREEN * s
         val r0 = rs + 7f * s // внешний край рамки экрана
-        val r = r0 + GLOW_OUT * s
-        val key = ((col.toLong() * 31 + r.toBits()) * 31 + cx.toBits()) * 2 + (if (night) 1 else 0)
+        val r = R_RING_IN * s // гаснет к внутреннему краю кольца
+        val key = (col.toLong() * 31 + r.toBits()) * 31 + cx.toBits()
         val sh = glowShader?.takeIf { key == glowKey } ?: run {
-            // Днём на белом кольце свечение заметнее — чуть слабее.
-            val a = if (night) 0x80 else 0x60
+            // Фон под свечением — тёмный колодец и днём, и ночью.
+            val a = 0x80
             fun c(alpha: Int) = Color.argb(alpha, Color.red(col), Color.green(col), Color.blue(col))
             RadialGradient(
                 cx, cy, r,
@@ -448,6 +455,50 @@ class MCluster(private val view: ClusterGuidanceView) {
         }
     }
 
+    // ── Тахометр по краю экрана ───────────────────────────────────────
+
+    /** Угол оборотов [rpm]: 0 — напротив RPM_FROM км/ч, RPM_MAX — напротив RPM_TO км/ч. */
+    private fun rpmAngle(rpm: Float): Float =
+        angle(RPM_FROM + (RPM_TO - RPM_FROM) * rpm.coerceIn(0f, RPM_MAX) / RPM_MAX)
+
+    /** Статичная часть: короткие риски на каждую тысячу и цифры 0–8 под ними. */
+    private fun drawRpmScale(c: Canvas, cx: Float, cy: Float, s: Float) {
+        val rs = R_SCREEN * s
+        stroke.strokeCap = Paint.Cap.ROUND
+        stroke.strokeWidth = 2f * s
+        stroke.color = Color.argb(0x60, 255, 255, 255)
+        text.typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+        text.textSize = 20f * s
+        text.color = grey
+        val fm = text.fontMetrics
+        for (k in 0..(RPM_MAX / 1000f).toInt()) {
+            val a = Math.toRadians(rpmAngle(k * 1000f).toDouble())
+            val cos = Math.cos(a).toFloat()
+            val sin = Math.sin(a).toFloat()
+            val r0 = rs - RPM_TRACK * s - 5f * s
+            val r1 = rs - RPM_TRACK * s + 5f * s
+            c.drawLine(cx + cos * r0, cy + sin * r0, cx + cos * r1, cy + sin * r1, stroke)
+            val tr = rs - RPM_DIGITS * s
+            c.drawText(k.toString(), cx + cos * tr, cy + sin * tr - (fm.ascent + fm.descent) / 2, text)
+        }
+        stroke.strokeCap = Paint.Cap.BUTT
+    }
+
+    /** Белый маркер оборотов — короткая черта поперёк дуги. */
+    private fun drawRpmMarker(c: Canvas, cx: Float, cy: Float, s: Float, rpm: Float) {
+        val rs = R_SCREEN * s
+        val a = Math.toRadians(rpmAngle(rpm).toDouble())
+        val cos = Math.cos(a).toFloat()
+        val sin = Math.sin(a).toFloat()
+        val r0 = rs - RPM_TRACK * s - 6f * s
+        val r1 = rs - RPM_TRACK * s + 6f * s
+        stroke.strokeCap = Paint.Cap.ROUND
+        stroke.strokeWidth = 4f * s
+        stroke.color = white
+        c.drawLine(cx + cos * r0, cy + sin * r0, cx + cos * r1, cy + sin * r1, stroke)
+        stroke.strokeCap = Paint.Cap.BUTT
+    }
+
     /** Угол (градусы canvas: 0 — вправо, по часовой) значения [kmh]. */
     private fun angle(kmh: Float): Float = START + SWEEP * kmh / MAX
 
@@ -466,8 +517,13 @@ class MCluster(private val view: ClusterGuidanceView) {
         const val MAX = 200f
         /** Постоянная сглаживания стрелки, мс: больше интервала опроса (150 мс), чтобы ступеньки сливались. */
         const val NEEDLE_TAU_MS = 250f
-        /** Свечение режима: на сколько px уходит наружу от рамки экрана. */
-        const val GLOW_OUT = 70f
+        /** Тахометр 0..RPM_MAX об/мин на дуге напротив RPM_FROM..RPM_TO км/ч. */
+        const val RPM_MAX = ModernCluster.RPM_MAX
+        const val RPM_FROM = 30f
+        const val RPM_TO = 170f
+        /** Отступ от края экрана внутрь, px@720: дорожка маркера и центр цифр. */
+        const val RPM_TRACK = 16f
+        const val RPM_DIGITS = 42f
         /** Как часто перечитывать день/ночь ГУ, мс. */
         const val NIGHT_POLL_MS = 5000L
         /** Кольцо продолжается за 0 и MAX на столько градусов, сужаясь в лепесток. */

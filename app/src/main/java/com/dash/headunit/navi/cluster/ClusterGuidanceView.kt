@@ -284,7 +284,7 @@ class ClusterGuidanceView(context: Context) : View(context) {
             if (theme == AppSettings.CLUSTER_THEME_R8) {
                 r8Painter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
             } else if (theme == AppSettings.CLUSTER_THEME_M) {
-                mPainter.draw(canvas, g, speedNow, sweepSpeed)
+                mPainter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
             } else if (theme == AppSettings.CLUSTER_THEME_TEST) {
                 testPainter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
             } else {
