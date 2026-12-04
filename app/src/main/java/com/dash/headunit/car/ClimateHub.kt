@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
  *   16,1   A/C компрессор     1=вкл (AC_COMPRESSOR_STATE)
  *   16,3   SYNC зон          инверсия: 0=вкл (AC_DUAL_SYNC_MODE, как в Jarvis)
  *   16,4   AUTO               1=вкл (AC_AUTO_STATE)
- *   16,6   режим обдува       1=лицо, 2=ноги, 5=лобовое (AC_WIND_MODE)
+ *   16,6   режим обдува       1=лицо, 2=ноги, 3=ноги+лобовое, 4=лицо+ноги, 5=лобовое (AC_WIND_MODE)
  *   16,8   рециркуляция       инверсия: 0=рецирк.вкл, 1=улица (AC_CIRCULATION_MODE)
  *   16,10  уставка темп вод.  raw (AC_DRIVER_TEMP), см. [scaleTemp]
  *   16,12  скорость вентилят. 0..7, 5=авто (AC_WIND_SPEED)
@@ -82,7 +82,7 @@ object ClimateHub {
         val recirc: Boolean?,
         /** Климат включён (не OFF). */
         val power: Boolean?,
-        /** Режим обдува: 1 лицо, 2 ноги, 5 лобовое (Desay 16,6). */
+        /** Режим обдува: 1 лицо, 2 ноги, 3 ноги+лобовое, 4 лицо+ноги, 5 лобовое (Desay 16,6). */
         val fanDirection: Int?,
         /** Обдув лобового. */
         val defrostFront: Boolean?,

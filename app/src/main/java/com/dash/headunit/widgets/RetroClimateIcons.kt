@@ -101,7 +101,8 @@ class RetroClimateIcons(private val hole: Paint) {
     /**
      * Обдув, как на штатных кнопках климата: полулежащий человечек контуром
      * (голова кольцом справа, ноги влево) и толстые стрелки потока слева
-     * сверху — в лицо (1, 3), в ноги (2, 3, 4), вверх на стекло (4, 5).
+     * сверху — в лицо (1, 4), в ноги (2, 3, 4), вверх на стекло (3, 5).
+     * 3 — ноги+лобовое, 4 — лицо+ноги (3 подтверждено на машине 2026-12-04).
      * Режим неизвестен — без стрелок.
      */
     fun direction(c: Canvas, cx: Float, cy: Float, mode: Int?) {
@@ -120,9 +121,9 @@ class RetroClimateIcons(private val hole: Paint) {
         holeLine.color = hole.color
         c.drawPath(path, holeLine)
         icon.strokeWidth = 2.5f
-        if (mode == 1 || mode == 3) flowArrow(c, cx - 11f, cy - 17f, cx + 3f, cy - 9f)
+        if (mode == 1 || mode == 4) flowArrow(c, cx - 11f, cy - 17f, cx + 3f, cy - 9f)
         if (mode == 2 || mode == 3 || mode == 4) flowArrow(c, cx - 17f, cy - 5f, cx - 10f, cy + 4f)
-        if (mode == 4 || mode == 5) {
+        if (mode == 3 || mode == 5) {
             // Стекло — наклонная черта слева сверху, стрелка к нему.
             c.drawLine(cx - 18f, cy - 8f, cx - 10f, cy - 19f, icon)
             flowArrow(c, cx + 1f, cy - 5f, cx - 7f, cy - 13f)

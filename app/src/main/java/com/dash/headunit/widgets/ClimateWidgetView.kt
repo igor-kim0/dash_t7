@@ -99,15 +99,15 @@ class ClimateWidgetView(
 
     /**
      * Обдув (Desay 16,6): 1 лицо, 2 ноги, 5 лобовое — по снапшотам ГУ
-     * (17/18/21). 3/4 — комбинации по порядку штатной панели (лицо+ноги,
-     * ноги+лобовое), шинных снапшотов для них нет.
+     * (17/18/21); 3 — ноги+лобовое (на машине 2026-12-04: «ноги+лобовое»
+     * показывалось как «лицо+ноги»), 4 — лицо+ноги (оставшаяся комбинация).
      */
     private fun directionText(raw: Int?): String = when (raw) {
         null -> "—"
         1 -> context.getString(R.string.cl_mode_face)
         2 -> context.getString(R.string.cl_mode_feet)
-        3 -> context.getString(R.string.cl_mode_face_feet)
-        4 -> context.getString(R.string.cl_mode_feet_windshield)
+        3 -> context.getString(R.string.cl_mode_feet_windshield)
+        4 -> context.getString(R.string.cl_mode_face_feet)
         5 -> context.getString(R.string.cl_mode_windshield)
         else -> raw.toString()
     }

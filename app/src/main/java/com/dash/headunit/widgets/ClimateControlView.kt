@@ -488,7 +488,7 @@ class ClimateControlView(
                 if (zone == 0) return
                 ((cur ?: 0) + zone).coerceIn(1, 7)
             }
-            // 1 лицо, 2 ноги, 3 лицо+ноги, 4 ноги+стекло; 5 (стекло) — кнопка MAX.
+            // 1 лицо, 2 ноги, 3 ноги+стекло, 4 лицо+ноги; 5 (стекло) — кнопка MAX.
             Item.MODE -> (cur ?: 0).coerceIn(0, 4) % 4 + 1
             else -> if (cur == 1) 0 else 1
         }
