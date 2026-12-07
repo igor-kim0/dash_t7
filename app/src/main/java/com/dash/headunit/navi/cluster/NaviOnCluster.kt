@@ -123,6 +123,24 @@ object NaviOnCluster {
         }
     }
 
+    /**
+     * Навигатор уже на приборке — поменять границы его окна (сменилась тема:
+     * у «А» карта только в полосе посередине). Не на приборке — ничего.
+     */
+    fun resizeOnCluster(context: Context, pkg: String, displayId: Int, band: Rect) {
+        val app = context.applicationContext
+        worker.execute {
+            try {
+                val s = findStack(app, pkg) ?: return@execute
+                if (s.display == displayId && s.bounds != band) {
+                    run(app, "am stack resize ${s.id} ${band.left} ${band.top} ${band.right} ${band.bottom}")
+                }
+            } catch (e: Exception) {
+                lastStatus = "границы навигатора: ${e.javaClass.simpleName}: ${e.message}"
+            }
+        }
+    }
+
     private fun toCluster(app: Context, pkg: String, displayId: Int, band: Rect): Boolean {
         var stack = findStack(app, pkg)
         if (stack == null) {
