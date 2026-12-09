@@ -396,6 +396,16 @@ class ClimateControlView(
                 seatBus[item] = bus?.let { busValue(item, it) }
             }
         }
+        // Завели (в т.ч. после сна ГУ — процесс жив): уровни из тапов прошлой
+        // поездки забываем и показываем шину как есть — иначе «0» с остановки
+        // залипал, если ячейка после старта не менялась.
+        if (on == true && engineWasOn == false) {
+            Item.values().filter { it.isSeat }.forEach { item ->
+                seatLevel.remove(item)
+                lastTap.remove(item)
+                seatBus.remove(item)
+            }
+        }
         engineWasOn = on
     }
 

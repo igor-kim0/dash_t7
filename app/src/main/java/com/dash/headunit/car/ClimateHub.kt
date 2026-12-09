@@ -137,6 +137,11 @@ object ClimateHub {
             appContext = app
             desay = DesayCarReader(app)
             vhal = VhalReader(app)
+            // Вернулись на дашборд — перечитать сразу: цикл опроса может спать
+            // в delay ещё до 4 с, и виджеты рисовали бы снятое до ухода.
+            com.dash.headunit.ui.DashVisibility.addListener { visible ->
+                if (visible && pollJob != null) refresh()
+            }
         }
         applyTempStep(context)
     }
@@ -216,10 +221,40 @@ object ClimateHub {
             }
             // Без изменений не будим виджеты (ретро-климат рисуется на CPU).
             if (snapshot != null && snapshot != data) {
+                val wasOn = data?.engineOn
                 data = snapshot
                 notifyListeners()
+                if (snapshot.engineOn == true && wasOn != true) onEngineStarted()
             }
         }
+    }
+
+    /**
+     * Двигатель запущен: блок климата отдаёт значения не сразу — пара
+     * доп. перечиток, и одна строка в журнал сейчас и через [START_LOG_MS]
+     * (сверить с панелью; периодической записи нет).
+     */
+    private fun onEngineStarted() {
+        logState("двигатель запущен")
+        scope.launch {
+            for (d in START_REFRESH_MS) {
+                delay(d)
+                refreshNow()
+            }
+            delay(START_LOG_MS - START_REFRESH_MS.sum())
+            logState("через ${START_LOG_MS / 1000} с после запуска")
+        }
+    }
+
+    private fun logState(tag: String) {
+        val app = appContext ?: return
+        val s = data ?: return
+        scope.launch(Dispatchers.IO) { ClimateLog.write(
+            app,
+            "$tag: питание=${s.power} AUTO=${s.auto} A/C=${s.ac} вент=${s.fanSpeed} " +
+                "обдув=${s.fanDirection} t=${s.tempDriverC}/${s.tempPassC} " +
+                "сиденья=${s.seatHeatDriver}/${s.seatHeatPass}/${s.seatHeatRearLeft}/${s.seatHeatRearRight}"
+        ) }
     }
 
     // ---------- чтение ----------
@@ -328,4 +363,6 @@ object ClimateHub {
     }
 
     private const val POLL_MS = 4000L
+    private val START_REFRESH_MS = listOf(2000L, 4000L) // через 2 и 6 с
+    private const val START_LOG_MS = 10_000L
 }
