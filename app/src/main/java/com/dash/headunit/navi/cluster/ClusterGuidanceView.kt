@@ -119,6 +119,19 @@ class ClusterGuidanceView(context: Context) : View(context) {
         }
     }
 
+    /**
+     * Прозрачное окно над Яндексом на приборке ([ClusterOverlay]): только
+     * спидометр-полукруг [MapSpeedo] у правого края, вокруг — карта.
+     */
+    var overMap = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    private val mapBlock by lazy { MapSpeedo(this) }
+    private var mapKey = ""
 
     /** Своя тема (не «Штатная») — рисуем свой тахометр. */
     val custom: Boolean
@@ -173,10 +186,16 @@ class ClusterGuidanceView(context: Context) : View(context) {
             val nr = approach(shownRpm, rpm, RPM_MAX)
             // «Тест» и «M» рисуют часы — перерисовать и со сменой минуты.
             val minute = System.currentTimeMillis() / 60_000
-            val changed = nr != shownRpm || speed?.let { Math.round(it) } != speedNow?.let { Math.round(it) } ||
+            var changed = nr != shownRpm || speed?.let { Math.round(it) } != speedNow?.let { Math.round(it) } ||
                 ((theme == AppSettings.CLUSTER_THEME_TEST || theme == AppSettings.CLUSTER_THEME_M) && minute != lastMinute) ||
                 // «S»: лампы-светодиоды (поворотники мигают) и мигающее двоеточие часов — каждый опрос.
                 theme == AppSettings.CLUSTER_THEME_S
+            if (overMap) {
+                // Спидометр над картой: перерисовать при смене скорости/знака/передачи.
+                val key = mapBlock.key(guidance, speed)
+                if (key != mapKey) changed = true
+                mapKey = key
+            }
             lastMinute = minute
             shownRpm = nr
             speedNow = speed
@@ -258,6 +277,11 @@ class ClusterGuidanceView(context: Context) : View(context) {
     private val dst = RectF()
 
     override fun onDraw(canvas: Canvas) {
+        if (overMap && !calibration) {
+            canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+            if (!blank) mapBlock.draw(canvas, guidance, sweepSpeed?.toFloat() ?: speedNow)
+            return
+        }
         if (custom && !calibration && !blank) {
             val g = guidance ?: Guidance()
             if (theme == AppSettings.CLUSTER_THEME_R8) {
