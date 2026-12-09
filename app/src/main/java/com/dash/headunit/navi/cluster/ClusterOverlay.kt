@@ -154,9 +154,7 @@ object ClusterOverlay {
     /**
      * Дисплей приборки и границы навигатора на нём (для [NaviOnCluster]) —
      * весь дисплей, без ужимания до полосы карточки (решение пользователя
-     * 2026-11-11); у темы «А» — полоса между приборами
-     * ([ACluster.MAP_LEFT]..[ACluster.MAP_RIGHT]), чтобы кнопки и карточка
-     * манёвра Яндекса не ушли под приборы; null — дисплея нет.
+     * 2026-11-11); null — дисплея нет.
      */
     fun clusterTarget(context: Context): Pair<Int, Rect>? {
         val ctx = context.applicationContext
@@ -164,10 +162,6 @@ object ClusterOverlay {
         val size = android.graphics.Point().also {
             @Suppress("DEPRECATION")
             display.getRealSize(it)
-        }
-        if (AppSettings.clusterTheme(ctx) == AppSettings.CLUSTER_THEME_A) {
-            val inset = Math.round(ACluster.MAP_LEFT * size.x / 1920f)
-            return display.displayId to Rect(inset, 0, size.x - inset, size.y)
         }
         return display.displayId to Rect(0, 0, size.x, size.y)
     }
@@ -177,10 +171,6 @@ object ClusterOverlay {
         main.post {
             val ctx = app ?: return@post
             view?.theme = AppSettings.clusterTheme(ctx)
-            // Яндекс на приборке: границы окна навигатора — по теме («А» — полоса посередине).
-            if (yandex && NaviOnCluster.onCluster) {
-                clusterTarget(ctx)?.let { (id, band) -> NaviOnCluster.resizeOnCluster(ctx, YANDEX_NAVI, id, band) }
-            }
             // Яндекс на приборке: своя тема — блок над картой, «Штатная» — без окна.
             if (yandex && !calibration) {
                 val want = overMap(ctx)
@@ -275,7 +265,6 @@ object ClusterOverlay {
         AppSettings.CLUSTER_THEME_TEST -> "«Тест»"
         AppSettings.CLUSTER_THEME_M -> "«M»"
         AppSettings.CLUSTER_THEME_S -> "«S»"
-        AppSettings.CLUSTER_THEME_A -> "«А»"
         else -> "«Штатная»"
     }
 

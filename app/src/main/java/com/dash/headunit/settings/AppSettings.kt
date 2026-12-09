@@ -60,9 +60,7 @@ object AppSettings {
      * ([com.dash.headunit.navi.cluster.ModernCluster]); [CLUSTER_THEME_M] — «M»:
      * спидометр с белым кольцом и экраном в центре ([com.dash.headunit.navi.cluster.MCluster]);
      * [CLUSTER_THEME_S] — «S»: «разобранная» приборка — плата с семисегментными
-     * индикаторами и светодиодами ([com.dash.headunit.navi.cluster.SCluster]);
-     * [CLUSTER_THEME_A] — «А»: тахометр и спидометр по бокам, посередине карта
-     * ([com.dash.headunit.navi.cluster.ACluster]).
+     * индикаторами и светодиодами ([com.dash.headunit.navi.cluster.SCluster]).
      * Во всех своих темах штатный слой приборки спрятан
      * ([com.dash.headunit.navi.cluster.ClusterGauges]). Рисуется в окне
      * маршрута на приборке, т. е. при [clusterNavi].
@@ -73,6 +71,8 @@ object AppSettings {
             .let { if (it == CLUSTER_THEME_R8) CLUSTER_THEME_RETRO else it }
             // «S» убрана из настроек (2026-12-09) — у кого была, «M».
             .let { if (it == CLUSTER_THEME_S) CLUSTER_THEME_M else it }
+            // «А» удалена (2026-12-09) — у кого была, «M».
+            .let { if (it == CLUSTER_THEME_A) CLUSTER_THEME_M else it }
 
     fun setClusterTheme(context: Context, id: Int) {
         prefs(context).edit().putInt(KEY_CLUSTER_THEME, id).apply()
@@ -84,7 +84,8 @@ object AppSettings {
     const val CLUSTER_THEME_TEST = 3
     const val CLUSTER_THEME_M = 4
     const val CLUSTER_THEME_S = 5
-    const val CLUSTER_THEME_A = 6
+    /** Бывшая «А» (удалена 2026-12-09): номер не занимать. */
+    private const val CLUSTER_THEME_A = 6
 
     /**
      * Сколько дней хранить журнал поездок ([TripTracker]):

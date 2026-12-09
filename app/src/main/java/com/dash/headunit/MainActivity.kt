@@ -519,8 +519,7 @@ class MainActivity : AppCompatActivity() {
                     getString(R.string.settings_cluster_theme_stock),
                     getString(R.string.settings_cluster_theme_retro),
                     getString(R.string.settings_cluster_theme_test),
-                    getString(R.string.settings_cluster_theme_m),
-                    getString(R.string.settings_cluster_theme_a_name)
+                    getString(R.string.settings_cluster_theme_m)
                 ),
                 CLUSTER_THEMES.indexOf(clusterTheme).coerceAtLeast(0)
             ) { clusterTheme = CLUSTER_THEMES[it] }
@@ -2899,8 +2898,7 @@ class MainActivity : AppCompatActivity() {
             AppSettings.CLUSTER_THEME_STOCK,
             AppSettings.CLUSTER_THEME_RETRO,
             AppSettings.CLUSTER_THEME_TEST,
-            AppSettings.CLUSTER_THEME_M,
-            AppSettings.CLUSTER_THEME_A
+            AppSettings.CLUSTER_THEME_M
         )
         /** Смена дашборда: сдвиг (доля ширины) и длительность половины анимации. */
         private const val PAGE_SHIFT = 0.25f
