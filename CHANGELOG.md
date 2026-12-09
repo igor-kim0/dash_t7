@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+## [1.8.8] — 2026-12-09
+
 ### Добавлено
 - Виджет «Спектр»: только полосы спектра на весь виджет; вид (столбцы, светодиоды, волна,
   зеркало, точки) — в настройках виджета. Двигается, когда играет плеер, Яндекс Музыка или
@@ -1059,7 +1061,8 @@
 - Wi-Fi, обучатель кнопок, маршрут на приборке.
 - Релизная сборка prod: подпись debug-ключом (обновление поверх установленной).
 
-[Unreleased]: https://github.com/igor-kim0/dash_t7/compare/v1.8.7...HEAD
+[Unreleased]: https://github.com/igor-kim0/dash_t7/compare/v1.8.8...HEAD
+[1.8.8]: https://github.com/igor-kim0/dash_t7/compare/v1.8.7...v1.8.8
 [1.8.7]: https://github.com/igor-kim0/dash_t7/compare/v1.8.6...v1.8.7
 [1.8.6]: https://github.com/igor-kim0/dash_t7/compare/v1.8.5...v1.8.6
 [1.8.5]: https://github.com/igor-kim0/dash_t7/compare/v1.8.4...v1.8.5
