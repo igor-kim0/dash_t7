@@ -123,13 +123,10 @@ object ClusterOverlay {
             val ctx = app ?: return@post
             if (on) {
                 if (!calibration) removeView()
-                // Своя тема — прозрачное окно со спидометром-полукругом над картой.
-                if (overMap(ctx)) addView(ctx)
                 status("на приборке Яндекс Навигатор")
                 naviArea(ctx, true)
             } else {
                 status("на приборке снова наше окно")
-                if (view?.overMap == true) removeView()
                 if (AppSettings.clusterNavi(ctx) && view == null && addView(ctx)) naviArea(ctx, true)
             }
         }
@@ -171,12 +168,6 @@ object ClusterOverlay {
         main.post {
             val ctx = app ?: return@post
             view?.theme = AppSettings.clusterTheme(ctx)
-            // Яндекс на приборке: своя тема — спидометр над картой, «Штатная» — без окна.
-            if (yandex && !calibration) {
-                val want = overMap(ctx)
-                if (want && view == null) addView(ctx)
-                if (!want && view != null) removeView()
-            }
             syncGauges()
             // Смена темы — штатное прячем заново (с прошлого раза могло вернуться).
             ClusterGauges.rehide()
@@ -222,10 +213,7 @@ object ClusterOverlay {
             naviArea(ctx, true)
         } else {
             status("калибровка выключена")
-            if (yandex) {
-                removeView()
-                if (overMap(ctx)) addView(ctx)
-            }
+            if (yandex) removeView()
             if (!AppSettings.clusterNavi(ctx)) {
                 removeView()
                 naviArea(ctx, false)
@@ -431,14 +419,9 @@ object ClusterOverlay {
             ?: dm.displays.firstOrNull { it.displayId != Display.DEFAULT_DISPLAY }
     }
 
-    /** Яндекс на приборке + своя тема — наше окно прозрачное, только спидометр-полукруг. */
-    private fun overMap(ctx: Context): Boolean =
-        yandex && !calibration && AppSettings.clusterTheme(ctx) != AppSettings.CLUSTER_THEME_STOCK
-
     private fun addView(ctx: Context): Boolean {
-        val overMap = overMap(ctx)
-        // Яндекс на дисплее 1 сам — окно не нужно (кроме спидометра своей темы), панель поднимать можно.
-        if (yandex && !calibration && !overMap) return true
+        // Яндекс на дисплее 1 сам — окно не нужно, панель поднимать можно.
+        if (yandex && !calibration) return true
         val display = clusterDisplay(ctx)
         if (display == null) {
             status("второго дисплея (приборки) нет")
@@ -466,7 +449,6 @@ object ClusterOverlay {
                 calibration = this@ClusterOverlay.calibration
                 blank = covering
                 theme = AppSettings.clusterTheme(ctx)
-                this.overMap = overMap
             }
             @Suppress("DEPRECATION")
             val lp = WindowManager.LayoutParams(
@@ -478,7 +460,7 @@ object ClusterOverlay {
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_FULLSCREEN or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                if (overMap) PixelFormat.TRANSLUCENT else PixelFormat.OPAQUE
+                PixelFormat.OPAQUE
             ).apply { title = "DashCluster" }
             wm.addView(v, lp)
             view = v
