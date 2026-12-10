@@ -269,9 +269,13 @@ class MTempGauge(private val view: View) {
         const val R_RING_OUT = 186f
         const val R_RING_IN = 126f
         const val R_INNER_TICKS = 116f
-        /** Шкала: начало (° по часовой от «3 часов») и размах; разрыв снизу — под штатные лампы. */
+        /**
+         * Шкала: начало (° по часовой от «3 часов») и размах; разрыв снизу — под штатные лампы.
+         * Несимметрично: правый конец (8°) поднят над лампами стояночного/AUTO HOLD,
+         * которые горят справа снизу (≈25–35° от центра прибора).
+         */
         const val START = 140f
-        const val SWEEP = 260f
+        const val SWEEP = 228f
         const val RING_PAD = 10f
         const val ENG_MIN = 40
         const val ENG_MAX = 130
