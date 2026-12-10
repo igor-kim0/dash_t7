@@ -181,6 +181,24 @@ object ElmHub {
             }
     }
 
+    /**
+     * Масло DCT: 7E1 220A7D (ответ 7E9), AB со знаком / 2. Car Scanner читает его у 703,
+     * но клон ELM до 703 не достаёт, а 7E1 отдаёт то же. Раз в [GEARBOX_INTERVAL_MS] и
+     * при скрытом дашборде — нужно приборке «M».
+     */
+    private val GEARBOX_POLL = Poll(
+        GEARBOX_ID, GEARBOX_CMD, GEARBOX_HEADER, GEARBOX_RX, GEARBOX_STALE_MS, slow = false,
+        parse = ::parseGearbox, intervalMs = GEARBOX_INTERVAL_MS, can11Only = true,
+    )
+
+    private fun parseGearbox(reply: String): Double? {
+        val b = ObdParser.scanResponse(ObdParser.joinFrames(reply), "62" + GEARBOX_CMD.substring(2))
+            ?.drop(GEARBOX_CMD.length / 2) ?: return null
+        if (b.size < 2) return null
+        val raw = ((b[0] shl 8) or b[1]).let { if (it >= 0x8000) it - 0x10000 else it }
+        return (raw / 2.0).takeIf { it in -50.0..200.0 }
+    }
+
     /** Ключ величины профиля в [readings]. */
     fun profileKey(p: ObdProfile.Param) = "p:" + p.key
 
@@ -193,16 +211,21 @@ object ElmHub {
      */
     private fun profilePolls(profile: ObdProfile): List<Poll> {
         var hasCoolant = false
+        var hasGearbox = false
         val polls = profile.params.map { p ->
             val coolant = !hasCoolant && p.command == COOLANT_CMD
             if (coolant) hasCoolant = true
+            // Только тот же блок: в старых копиях профиля масло DCT спрашивают у 703.
+            val gearbox = !coolant && !hasGearbox && p.command.equals(GEARBOX_CMD, true) &&
+                p.header.equals(GEARBOX_HEADER, true)
+            if (gearbox) hasGearbox = true
             val tire = isPressureUnit(p.unit) &&
                 (wheelByName(p.shortName) ?: wheelByName(p.name)) != null
             Poll(
                 profileKey(p), p.command, p.header, p.rxHeader,
                 if (tire) TPMS_STALE_MS else PROFILE_STALE_MS,
                 slow = tire, parse = p::decode,
-                alias = if (coolant) COOLANT_ID else null
+                alias = if (coolant) COOLANT_ID else if (gearbox) GEARBOX_ID else null
             )
         }
         // ОЖ нужна калибровке стрелки приборки и без профиля: если профиль
@@ -212,7 +235,7 @@ object ElmHub {
             if (it.id == COOLANT_ID && profile.params.any { p -> p.header != null })
                 Poll(it.id, it.cmd, BROADCAST_HEADER, null, it.staleMs, it.slow, it.parse) else it
         }
-        return polls + extra + IGNITION_POLLS
+        return polls + extra + (if (hasGearbox) emptyList() else listOf(GEARBOX_POLL)) + IGNITION_POLLS
     }
 
     private class Value(val v: Double, val at: Long, val staleMs: Long)
@@ -228,6 +251,9 @@ object ElmHub {
         synchronized(values) {
             values.entries.mapNotNull { (id, v) -> if (now - v.at < v.staleMs) id to v.v else null }.toMap()
         }
+
+    /** Температура масла коробки DCT по ELM (220A7D), °C, или null. */
+    fun gearboxC(now: Long = SystemClock.uptimeMillis()): Float? = readings(now)[GEARBOX_ID]?.toFloat()
 
     /** Температура ОЖ по ELM (PID 0105), °C, или null. */
     fun coolantC(now: Long = SystemClock.uptimeMillis()): Float? = readings(now)[COOLANT_ID]?.toFloat()
@@ -430,7 +456,7 @@ object ElmHub {
                     command(input, output, "ATH0")
                     val gen = profileGen
                     val prof = profile
-                    val polls = prof?.let(::profilePolls) ?: (BUILTIN + IGNITION_POLLS)
+                    val polls = prof?.let(::profilePolls) ?: (BUILTIN + GEARBOX_POLL + IGNITION_POLLS)
                     IgnitionMonitor.onSession()
                     /** Когда величина с [Poll.intervalMs] спрашивалась в последний раз. */
                     val askedAt = HashMap<String, Long>()
@@ -549,7 +575,7 @@ object ElmHub {
                                 val now = SystemClock.uptimeMillis()
                                 synchronized(values) {
                                     values[poll.id] = Value(v, now, poll.staleMs)
-                                    poll.alias?.let { values[it] = Value(v, now, COOLANT_STALE_MS) }
+                                    poll.alias?.let { values[it] = Value(v, now, if (it == COOLANT_ID) COOLANT_STALE_MS else poll.staleMs) }
                                 }
                                 lastAnswerAt = now
                                 answers++
@@ -792,6 +818,12 @@ object ElmHub {
     private const val TAG = "ElmHub"
     private const val VOLT_ID = "volt"
     private const val COOLANT_ID = "coolant"
+    private const val GEARBOX_ID = "gearbox"
+    private const val GEARBOX_CMD = "220A7D"
+    private const val GEARBOX_HEADER = "7E1"
+    private const val GEARBOX_RX = "7E9"
+    private const val GEARBOX_INTERVAL_MS = 10_000L
+    private const val GEARBOX_STALE_MS = 2 * 60_000L
     private const val COOLANT_CMD = "0105"
     /** Функциональный (всем ЭБУ) CAN-заголовок OBD-II. */
     private const val BROADCAST_HEADER = "7DF"

@@ -16,6 +16,9 @@ import com.dash.headunit.car.HuBrightness
 import com.dash.headunit.car.ClusterPps
 import com.dash.headunit.car.CoolantCalibration
 import com.dash.headunit.car.DriveMode
+import com.dash.headunit.widgets.FUEL_RED
+import com.dash.headunit.widgets.FUEL_YELLOW
+import com.dash.headunit.widgets.TEMP_BLUE
 import com.dash.headunit.widgets.engineTempColor
 import com.dash.headunit.widgets.fuelLevelColor
 import com.dash.headunit.widgets.gearIndex
@@ -406,6 +409,31 @@ class MCluster(private val view: ClusterGuidanceView) {
         info(c, cx, vy, ly, s, "в баке", liters?.let { "${Math.round(it)} л" },
             pct?.let { fuelLevelColor(it, white) } ?: white)
         info(c, cx + col, vy, ly, s, "запас", range?.let { "$it км" }, white)
+
+        // Масло коробки (OBD 7E1 220A7D) — строкой под блоком, только когда есть.
+        d?.gearboxTempC?.let { t ->
+            text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            text.textSize = 24f * s
+            val label = "КПП "
+            val value = "${Math.round(t)}°C"
+            val lw = text.measureText(label)
+            val x0 = cx - (lw + text.measureText(value)) / 2f
+            val y = cy + INFO_GEARBOX * s
+            text.textAlign = Paint.Align.LEFT
+            text.color = grey
+            c.drawText(label, x0, y, text)
+            text.color = gearboxTempColor(t)
+            c.drawText(value, x0 + lw, y, text)
+            text.textAlign = Paint.Align.CENTER
+        }
+    }
+
+    /** Масло DCT: холодное — синим, ≥105 °C — жёлтым, ≥120 °C — красным. */
+    private fun gearboxTempColor(t: Float): Int = when {
+        t < 20f -> TEMP_BLUE
+        t >= 120f -> FUEL_RED
+        t >= 105f -> FUEL_YELLOW
+        else -> white
     }
 
     private fun info(c: Canvas, x: Float, vy: Float, ly: Float, s: Float, label: String, value: String?, color: Int) {
@@ -546,6 +574,8 @@ class MCluster(private val view: ClusterGuidanceView) {
         const val INFO_LINE = 94f
         const val INFO_VALUE = 142f
         const val INFO_LABEL = 170f
+        /** Строка «КПП °C» под подписями (хорда экрана там ≈ ±140 px). */
+        const val INFO_GEARBOX = 208f
         /** Зазор от колодца до списка поездки слева, px. */
         const val TRIP_GAP = 40f
         private val GEARS = listOf("R", "N", "P", "1", "2", "3", "4", "5", "6", "7")
