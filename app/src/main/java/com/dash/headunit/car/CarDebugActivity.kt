@@ -240,7 +240,7 @@ class CarDebugActivity : AppCompatActivity() {
         val GEARBOX = SearchSpec(
             title = "OBD: температура КПП",
             about = "Опрос по кругу блоков КПП через ELM: DCT 703 (все DID страницы 0Axx из лога " +
-                "Car Scanner) и 7E1 (222002, 0105).",
+                "Car Scanner) и 7E1 (те же 0A7D/0A7B/0A7C — на клоне ELM отвечает только он; 222002, 0105).",
             mode = ElmScanner.Mode.GEARBOX,
             search = ValueSearch.GEARBOX,
             unit = "°C",
@@ -249,6 +249,9 @@ class CarDebugActivity : AppCompatActivity() {
                 Triple("703 220A7D", "Масло DCT (703 220A7D, AB/2)", ::s16half),
                 Triple("703 220A7B", "Сцепление 1 (703 220A7B, AB/2)", ::s16half),
                 Triple("703 220A7C", "Сцепление 2 (703 220A7C, AB/2)", ::s16half),
+                Triple("7E1 220A7D", "Масло DCT (7E1 220A7D, AB/2)", ::s16half),
+                Triple("7E1 220A7B", "Сцепление 1 (7E1 220A7B, AB/2)", ::s16half),
+                Triple("7E1 220A7C", "Сцепление 2 (7E1 220A7C, AB/2)", ::s16half),
                 Triple("7E1 222002", "Масло DCT? (7E1 222002, A−40)", { b -> b.firstOrNull()?.let { it - 40.0 } }),
                 Triple("7E1 0105", "ОЖ от КПП (7E1 0105, A−40)", { b -> b.firstOrNull()?.let { it - 40.0 } }),
             ),

@@ -570,10 +570,13 @@ object ElmScanner {
     private val GEARBOX_ECUS = listOf(Ecu("703", "713"), Ecu("7E1", "7E9"))
 
     /**
-     * Кандидаты не из лога Car Scanner: 7E1 222002 (таблица ddd.csv, «масло DCT»,
-     * A−40), 7E1 0105 (КПП отвечает на OBD-запрос ОЖ своим значением).
+     * 7E1: масло/сцепления DCT (0A7D/0A7B/0A7C/0AC9) — те же DID, что Car Scanner читает
+     * у 703, но наш скан 05.11 получил их от 7E9 (клон ELM до 703→713 не достаёт).
+     * Плюс кандидаты не из лога: 222002 (ddd.csv, A−40), 0105 (своё «ОЖ» КПП).
      */
-    private val GEARBOX_EXTRA = mapOf(Ecu("7E1", "7E9") to listOf("0105", "222002"))
+    private val GEARBOX_EXTRA = mapOf(
+        Ecu("7E1", "7E9") to listOf("220A7D", "220A7B", "220A7C", "220AC9", "0105", "222002"),
+    )
 
     /** Основные PID режима 01 в записи — опорные величины для сопоставления. */
     private val RECORD_PIDS = listOf("010C", "010D", "0104", "0105", "010E", "0111", "010B", "010F")

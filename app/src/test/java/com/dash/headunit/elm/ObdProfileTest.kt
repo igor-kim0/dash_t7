@@ -97,8 +97,8 @@ class ObdProfileTest {
 
         // Ответы ниже — из лога Car Scanner (obd code/obd_log.txt).
         val gear = p.params.first { it.shortName == "Gear" }
-        assertEquals("703", gear.header)
-        assertEquals("713", gear.rxHeader)
+        assertEquals("7E1", gear.header)
+        assertEquals("7E9", gear.rxHeader)
         assertEquals("5", gear.format(gear.decode("620A5F05")!!))
         assertEquals("N/P", gear.format(gear.decode("620A5F09")!!))
         assertNull(gear.decode("7F2231\r>")) // отказ блока
@@ -143,8 +143,8 @@ class ObdProfileTest {
         assertEquals(10200.0, p.params.first { it.shortName == "Misfire rpm min" }.decode("620184FF")!!, 0.01)
         // Ответы — из лога Car Scanner (samples/chery_tiggo_from_log.json).
         val gear = p.params.first { it.shortName == "Gear" }
-        assertEquals("703", gear.header)
-        assertEquals("713", gear.rxHeader)
+        assertEquals("7E1", gear.header)
+        assertEquals("7E9", gear.rxHeader)
         assertEquals("N/P", gear.format(gear.decode("620A5F09")!!))
         assertEquals(1837.0, p.params.first { it.shortName == "Odo DCT" }.decode("620A6A0002CD94")!!, 0.01)
         assertEquals("B03964E8", p.params.first { it.shortName == "Sensor FL" }.format(p.params.first { it.shortName == "Sensor FL" }.decode("623400B03964E8")!!))
