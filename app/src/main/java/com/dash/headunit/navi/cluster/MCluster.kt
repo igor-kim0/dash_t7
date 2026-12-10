@@ -9,11 +9,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.text.TextPaint
-import androidx.core.content.ContextCompat
-import com.dash.headunit.R
 import com.dash.headunit.car.CarHub
 import com.dash.headunit.car.HuBrightness
 import com.dash.headunit.car.ClusterPps
@@ -52,12 +49,6 @@ class MCluster(private val view: ClusterGuidanceView) {
 
     private val white = Color.rgb(0xF4, 0xF5, 0xF6)
     private val grey = Color.rgb(0x8A, 0x92, 0x9C)
-    /** Значки вместо подписей нижнего блока. */
-    private val engineIcon = icon(R.drawable.ic_engine)
-    private val gearboxIcon = icon(R.drawable.ic_gearbox)
-    private val fuelIcon = icon(R.drawable.ic_fuel)
-
-    private fun icon(id: Int): Drawable? = ContextCompat.getDrawable(view.context, id)?.mutate()
     private val dimGear = Color.rgb(0x4A, 0x50, 0x58)
     private val red = Color.rgb(0xE8, 0x1C, 0x24)
     private val amber = Color.rgb(0xFF, 0xB3, 0x00)
@@ -404,40 +395,37 @@ class MCluster(private val view: ClusterGuidanceView) {
 
         drawGear(c, cx, cy + 66f * s, s)
 
-        // Нижний блок в одну строку: двигатель °C | КПП °C | бак л (значки) | запас км.
-        // КПП — только когда есть (OBD 7E1 220A7D), иначе три колонки как раньше.
+        // Нижний блок: двигатель °C | бак л | запас км.
         val d = CarHub.data
         val eng = d?.engineTempC ?: ClusterPps.needle()?.let { CoolantCalibration.estimate(it) }
-        val gearbox = d?.gearboxTempC
         val liters = d?.fuelLiters
         val pct = d?.fuelPct
         val range = ClusterPps.trip()?.rangeKm ?: d?.rangeKm
         val vy = cy + INFO_VALUE * s
         val ly = cy + INFO_LABEL * s
-        val xs = if (gearbox != null) INFO_COLS_4 else INFO_COLS_3
-        var i = 0
-        info(c, cx + xs[i++] * s, vy, ly, s, engineIcon, eng?.let { "${Math.round(it)}°C" },
+        val col = 120f * s
+        info(c, cx - col, vy, ly, s, "двигатель", eng?.let { "${Math.round(it)}°C" },
             eng?.let { engineTempColor(it, white) } ?: white)
-        if (gearbox != null) {
-            info(c, cx + xs[i++] * s, vy, ly, s, gearboxIcon, "${Math.round(gearbox)}°C", gearboxTempColor(gearbox))
-        }
-        info(c, cx + xs[i++] * s, vy, ly, s, fuelIcon, liters?.let { "${Math.round(it)} л" },
+        info(c, cx, vy, ly, s, "в баке", liters?.let { "${Math.round(it)} л" },
             pct?.let { fuelLevelColor(it, white) } ?: white)
-        info(c, cx + xs[i] * s, vy, ly, s, "запас", range?.let { "$it км" }, white)
-    }
+        info(c, cx + col, vy, ly, s, "запас", range?.let { "$it км" }, white)
 
-    /** Значение и под ним значок [icon] (двигатель, КПП, бак). */
-    private fun info(c: Canvas, x: Float, vy: Float, ly: Float, s: Float, icon: Drawable?, value: String?, color: Int) {
-        text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        text.textSize = 32f * s
-        text.color = if (value == null) grey else color
-        c.drawText(value ?: "--", x, vy, text)
-        val ic = icon ?: return
-        val h = INFO_ICON * s
-        val top = ly - h * 0.72f
-        ic.setBounds((x - h / 2f).toInt(), top.toInt(), (x + h / 2f).toInt(), (top + h).toInt())
-        ic.setTint(grey)
-        ic.draw(c)
+        // Масло коробки (OBD 7E1 220A7D) — строкой под блоком, только когда есть.
+        d?.gearboxTempC?.let { t ->
+            text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            text.textSize = 24f * s
+            val label = "КПП "
+            val value = "${Math.round(t)}°C"
+            val lw = text.measureText(label)
+            val x0 = cx - (lw + text.measureText(value)) / 2f
+            val y = cy + INFO_GEARBOX * s
+            text.textAlign = Paint.Align.LEFT
+            text.color = grey
+            c.drawText(label, x0, y, text)
+            text.color = gearboxTempColor(t)
+            c.drawText(value, x0 + lw, y, text)
+            text.textAlign = Paint.Align.CENTER
+        }
     }
 
     /** Масло DCT: холодное — синим, ≥105 °C — жёлтым, ≥120 °C — красным. */
@@ -448,10 +436,9 @@ class MCluster(private val view: ClusterGuidanceView) {
         else -> white
     }
 
-    /** Значение и под ним подпись. */
     private fun info(c: Canvas, x: Float, vy: Float, ly: Float, s: Float, label: String, value: String?, color: Int) {
         text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        text.textSize = 32f * s
+        text.textSize = 34f * s
         text.color = if (value == null) grey else color
         c.drawText(value ?: "--", x, vy, text)
         text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
@@ -587,11 +574,8 @@ class MCluster(private val view: ClusterGuidanceView) {
         const val INFO_LINE = 94f
         const val INFO_VALUE = 142f
         const val INFO_LABEL = 170f
-        /** Центры колонок нижнего блока от центра, px@720 (хорда экрана на значениях ≈ ±203). */
-        val INFO_COLS_3 = floatArrayOf(-120f, 0f, 120f)
-        val INFO_COLS_4 = floatArrayOf(-154f, -52f, 52f, 154f)
-        /** Высота значка двигателя вместо подписи, px@720. */
-        const val INFO_ICON = 32f
+        /** Строка «КПП °C» под подписями (хорда экрана там ≈ ±140 px). */
+        const val INFO_GEARBOX = 208f
         /** Зазор от колодца до списка поездки слева, px. */
         const val TRIP_GAP = 40f
         private val GEARS = listOf("R", "N", "P", "1", "2", "3", "4", "5", "6", "7")
