@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.dash.headunit.diag.ClusterGaugesTest
+import com.dash.headunit.diag.QnxSnapshot
 import com.dash.headunit.elm.ElmScanner
 import com.dash.headunit.elm.ValueSearch
 import java.util.Locale
@@ -21,7 +22,8 @@ import java.util.Locale
  * Экран диагностики (кнопка в колонке дашборда): тест приборки «Спрятать всё» /
  * «Показать всё» ([ClusterGaugesTest.setAll]) и поиск по OBD (сверка с Car Scanner,
  * [ValueSearch]): температура КПП ([ElmScanner.Mode.GEARBOX]) и положение
- * заслонок климата ([ElmScanner.Mode.HVAC]).
+ * заслонок климата ([ElmScanner.Mode.HVAC]), «Снимок QNX» ([QnxSnapshot]) — опись
+ * всего PPS, процессов и устройств приборки (только чтение).
  * Прежние пробы (лог поездок, вид приборки, шкалы/лампы на 30 с, GPS,
  * шины, яркость, радио) убраны — их классы и история в git.
  */
@@ -56,6 +58,25 @@ class CarDebugActivity : AppCompatActivity() {
             setOnClickListener { ClusterGaugesTest.setAll(this@CarDebugActivity, hide = false) }
         })
         root.addView(row)
+        root.addView(TextView(this).apply {
+            text = "Снимок QNX"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setPadding(0, dp(24), 0, 0)
+        })
+        root.addView(TextView(this).apply {
+            text = "Только чтение: все объекты PPS приборки (дважды с паузой 5 с), процессы и " +
+                "устройства QNX. Около минуты. Лучше при работающем двигателе; можно снять дважды — " +
+                "на стоянке и в движении. Отчёт — files/cluster/qnx_snapshot_*.txt."
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(0, dp(8), 0, 0)
+        })
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(Button(this@CarDebugActivity).apply {
+                text = "Снять"
+                setOnClickListener { QnxSnapshot.start(this@CarDebugActivity) }
+            })
+        })
         sections += addSearch(root, GEARBOX)
         sections += addSearch(root, HVAC)
         setContentView(android.widget.ScrollView(this).apply { addView(root) })
