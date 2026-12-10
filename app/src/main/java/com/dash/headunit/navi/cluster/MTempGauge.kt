@@ -108,15 +108,15 @@ class MTempGauge(private val view: View) {
                 else -> 2
             }
             stroke.strokeWidth = floatArrayOf(3f, 2.2f, 1.5f)[k] * s
-            val len = floatArrayOf(10f, 7f, 5f)[k] * s
-            val r0 = ro - 9f * s
+            val len = floatArrayOf(8f, 6f, 4f)[k] * s
+            val r0 = ro - 8f * s
             line(c, cx, cy, engAngle(t), r0, r0 - len)
             t += 5
         }
         text.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         text.color = if (night) Color.rgb(0xCC, 0xD0, 0xD5) else Color.rgb(0x10, 0x11, 0x13)
-        text.textSize = 23f * s
-        for (n in ENG_MIN..ENG_MAX step 20) label(c, cx, cy, engAngle(n), ro - 25f * s, n.toString())
+        text.textSize = 20f * s
+        for (n in ENG_MIN..ENG_MAX step 20) label(c, cx, cy, engAngle(n), ro - 19f * s, n.toString())
 
         // Внутренняя шкала (КПП) — светлые риски по тёмному.
         val rt = R_INNER_TICKS * s
@@ -267,8 +267,8 @@ class MTempGauge(private val view: View) {
         const val GY = 596f
         const val R_WELL = 202f
         const val R_RING_OUT = 186f
-        const val R_RING_IN = 136f
-        const val R_INNER_TICKS = 124f
+        const val R_RING_IN = 126f
+        const val R_INNER_TICKS = 116f
         /** Шкала: начало (° по часовой от «3 часов») и размах; разрыв снизу — под штатные лампы. */
         const val START = 140f
         const val SWEEP = 260f
