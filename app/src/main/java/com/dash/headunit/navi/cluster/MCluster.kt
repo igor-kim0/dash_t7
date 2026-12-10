@@ -78,6 +78,9 @@ class MCluster(private val view: ClusterGuidanceView) {
     private var night = false
     private var nightReadAt = 0L
 
+    /** Прибор температур внизу слева (вместо списка поездки). */
+    private val temps = MTempGauge(view)
+
     /** Боковые блоки «Тест» ([ModernCluster.drawSides]). */
     private val sides by lazy { ModernCluster(view, full = true) }
 
@@ -112,7 +115,9 @@ class MCluster(private val view: ClusterGuidanceView) {
         canvas.drawText(hm, cx, CLOCK_Y * s, text)
 
         // Слева и справа — блоки как у «Тест» (знак ограничения — в карточке навигации).
-        sides.drawSides(canvas, g, cx, cy, R_WELL * s, s, TRIP_GAP)
+        sides.drawSides(canvas, g, cx, cy, R_WELL * s, s, TRIP_GAP, leftBottom = false)
+        val eng = engineC()
+        temps.draw(canvas, s, eng, CarHub.data?.gearboxTempC, eng?.let { engineTempColor(it, white) } ?: white)
     }
 
     /**
@@ -266,6 +271,7 @@ class MCluster(private val view: ClusterGuidanceView) {
         fill.shader = null
 
         drawRpmScale(c, cx, cy, s)
+        temps.drawStatic(c, s, night)
 
         // Разделитель над нижним блоком.
         stroke.strokeWidth = 1.5f * s
@@ -394,7 +400,7 @@ class MCluster(private val view: ClusterGuidanceView) {
 
         // Нижний блок: двигатель °C | бак л | запас км.
         val d = CarHub.data
-        val eng = d?.engineTempC ?: ClusterPps.needle()?.let { CoolantCalibration.estimate(it) }
+        val eng = engineC()
         val liters = d?.fuelLiters
         val pct = d?.fuelPct
         val range = ClusterPps.trip()?.rangeKm ?: d?.rangeKm
@@ -407,6 +413,10 @@ class MCluster(private val view: ClusterGuidanceView) {
             pct?.let { fuelLevelColor(it, white) } ?: white)
         info(c, cx + col, vy, ly, s, "запас", range?.let { "$it км" }, white)
     }
+
+    /** Двигатель °C: прямые градусы, иначе по стрелке приборки. */
+    private fun engineC(): Float? =
+        CarHub.data?.engineTempC ?: ClusterPps.needle()?.let { CoolantCalibration.estimate(it) }
 
     private fun info(c: Canvas, x: Float, vy: Float, ly: Float, s: Float, label: String, value: String?, color: Int) {
         text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)

@@ -132,13 +132,14 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
      * штатных ламп. [cy]/[r] — центр и радиус круга темы; [tripGap] — зазор
      * от круга до списка поездки (у «M» нет левых дуг).
      */
-    fun drawSides(c: Canvas, g: Guidance, cx: Float, cy: Float, r: Float, s: Float, tripGap: Float) {
+    /** [leftBottom] false — низ слева (поездка, гнездо стояночного) свободен под свой прибор. */
+    fun drawSides(c: Canvas, g: Guidance, cx: Float, cy: Float, r: Float, s: Float, tripGap: Float, leftBottom: Boolean = true) {
         mode = ClusterPps.driveMode()
         drawTopBar(c, s, cx, cy, r, withClock = false)
-        drawTripCard(c, cx, r, s, tripGap)
+        if (leftBottom) drawTripCard(c, cx, r, s, tripGap)
         drawRoute(c, g, lx(MODE_X - 14f), s)
         drawMedia(c, s)
-        drawLampSockets(c, s)
+        drawLampSockets(c, s, leftBottom)
     }
 
     // ── «Тест»: весь экран ───────────────────────────────────────────
@@ -423,7 +424,7 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
      * 2026-11-28): тёмные ниши с рамкой. Горящая лампа QNX ложится внутрь,
      * погасшая — остаётся аккуратная пустая ниша.
      */
-    private fun drawLampSockets(c: Canvas, s: Float) {
+    private fun drawLampSockets(c: Canvas, s: Float, epb: Boolean = true) {
         // Круиз / ACC: значок, «CRUISE …», скорость и «км/ч» — слот 170×100;
         // на фото ГУ (2026-11-28) лампа кончается ~на 90 px — низ гнезда выше.
         socket(c, lx(CRUISE_X - 12f), (CRUISE_Y - 12f) * s, lx(CRUISE_X + 182f), (CRUISE_Y + 96f) * s, s, null)
@@ -435,8 +436,10 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
         socket(c, lx(MODE_X - 14f), (MODE_Y - 10f) * s, lx(MODE_X + 157f), (MODE_Y + 35f) * s, s, mc)
 
         // Внизу слева: стояночный (красный), AUTO HOLD, стояночный (жёлтый).
-        socket(c, lx(EPB_X - 10f), (BOTTOM_Y - 8f) * s, lx(EPB_X + 2 * LAMP_STEP + 62f), view.height.toFloat() + 20f * s, s, null)
-        for (i in 0..2) ring(c, lx(EPB_X + i * LAMP_STEP + 26f), (BOTTOM_Y + 26f) * s, 28f * s)
+        if (epb) {
+            socket(c, lx(EPB_X - 10f), (BOTTOM_Y - 8f) * s, lx(EPB_X + 2 * LAMP_STEP + 62f), view.height.toFloat() + 20f * s, s, null)
+            for (i in 0..2) ring(c, lx(EPB_X + i * LAMP_STEP + 26f), (BOTTOM_Y + 26f) * s, 28f * s)
+        }
 
         // Старт-стоп — круглое гнездо в правом верхнем углу карточки навигации.
         fill.color = socketFill

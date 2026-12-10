@@ -399,10 +399,11 @@ object CarHub {
         // с TPMS. Пусто — виджет покажет «нет данных».
         val tires = merged?.tirePressure ?: ClusterPps.tirePressures() ?: elmTires()
         if (merged == null) {
-            if (coolant == null && tires == null) return null
+            val gearbox = ElmHub.gearboxC()
+            if (coolant == null && tires == null && gearbox == null) return null
             return CarData(
                 fuelPct = null, fuelLiters = null, rangeKm = null, voltageV = null,
-                charging = null, engineTempC = coolant, gearboxTempC = null,
+                charging = null, engineTempC = coolant, gearboxTempC = gearbox,
                 outsideTempC = ClusterPps.outsideTempC(), odoKm = null,
                 tirePressure = tires, source = CarData.SOURCE_MERGED
             )
@@ -410,6 +411,7 @@ object CarHub {
         return merged.copy(
             fuelLiters = CarScaling.fuelLiters(merged.fuelPct, tank),
             engineTempC = coolant ?: merged.engineTempC,
+            gearboxTempC = merged.gearboxTempC ?: ElmHub.gearboxC(),
             tirePressure = tires,
             // VHAL в приложении без прав (CAR_VENDOR_EXTENSION denied),
             // а Desay-ячейка может не читаться: дублируем с приборки (PPS),
