@@ -256,7 +256,7 @@ class RetroClimateIcons(private val hole: Paint) {
         // Точки ступеней под сиденьем, по центру ячейки.
         val litColor = iconFill.color
         val dy = cy + 17.5f
-        val gap = 9f
+        val gap = 11f
         val first = cx - (steps - 1) * gap / 2f
         for (i in 1..steps) {
             if (i > level) {
