@@ -100,6 +100,13 @@ object NaviOnCluster {
         if (now != null && now.display != displayId) {
             run(app, "am display move-stack ${now.id} $displayId")
         }
+        // am start возвращает стеку весь дисплей (эмулятор 2026-12-11) — снова
+        // ужать до границ темы («M1» — карта только под частью приборки).
+        val band = ClusterOverlay.clusterTarget(app)?.second
+        val cur = findStack(app, pkg)
+        if (band != null && cur != null && cur.display == displayId && cur.bounds != band) {
+            run(app, "am stack resize ${cur.id} ${band.left} ${band.top} ${band.right} ${band.bottom}")
+        }
         // Занавес на приборке снимается после пинка — он должен застать
         // уже нарисованный навигатор (после am start окно могло пересоздаться).
         val after = waitDrawn(app, pkg, displayId)
