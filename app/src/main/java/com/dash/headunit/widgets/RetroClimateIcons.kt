@@ -227,10 +227,10 @@ class RetroClimateIcons(private val hole: Paint) {
     }
 
     /**
-     * Сиденье с тремя волнами подогрева: горят первые [level] волн цветом
-     * текущей лампы, остальные — [offColor]. Контур — цветом текущей лампы.
+     * Сиденье с тремя волнами подогрева (символ, цветом текущей лампы) и
+     * рядом из [steps] точек под подушкой: горят первые [level] точек,
+     * остальные — [offColor].
      */
-    /** Сиденье с [steps] волнами (ступени подогрева), горят первые [level]. */
     fun seat(c: Canvas, cx: Float, cy: Float, level: Int, steps: Int = 3) {
         icon.strokeWidth = 2.5f
         path.reset()
@@ -245,23 +245,28 @@ class RetroClimateIcons(private val hole: Paint) {
         path.lineTo(cx + 2f, cy + 4f)
         path.close()
         c.drawPath(path, icon)
-        val litColor = icon.color
-        // Волны по центру над подушкой: 3 → x = cx−14, −9, −4; 2 → cx−11.5, −6.5.
-        val first = cx - 9f - (steps - 1) * 2.5f
-        for (i in 1..steps) {
-            if (i > level) {
-                icon.color = offColor
-                icon.clearShadowLayer()
-            }
-            // Волны над подушкой левее спинки (её край — cx + 2), с зазором от обеих.
-            val x = first + (i - 1) * 5f
+        // Три волны над подушкой левее спинки (её край — cx + 2): x = cx−14, −9, −4.
+        for (i in 0 until 3) {
+            val x = cx - 14f + i * 5f
             path.reset()
             path.moveTo(x, cy - 1f)
             path.cubicTo(x - 3f, cy - 4f, x + 3f, cy - 7f, x, cy - 10f)
             c.drawPath(path, icon)
         }
-        icon.color = litColor
-        if (glowing) icon.setShadowLayer(5f, 0f, 0f, RetroLook.glowColor(litColor))
+        // Точки ступеней под сиденьем, по центру ячейки.
+        val litColor = iconFill.color
+        val dy = cy + 17f
+        val gap = 7f
+        val first = cx - (steps - 1) * gap / 2f
+        for (i in 1..steps) {
+            if (i > level) {
+                iconFill.color = offColor
+                iconFill.clearShadowLayer()
+            }
+            c.drawCircle(first + (i - 1) * gap, dy, 2.2f, iconFill)
+        }
+        iconFill.color = litColor
+        if (glowing) iconFill.setShadowLayer(5f, 0f, 0f, RetroLook.glowColor(litColor))
     }
 
     /** Обогрев лобового: стекло и зигзаг нити нагрева поперёк. */
