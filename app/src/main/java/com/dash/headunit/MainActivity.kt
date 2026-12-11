@@ -130,6 +130,9 @@ class MainActivity : AppCompatActivity() {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        // «M1» — посередине всегда карта Яндекса: режим «Яндекс на приборке»
+        // (прошлый перенос мог не выйти и откатиться на карточку — пробуем снова).
+        if (m1Theme() && AppSettings.clusterNavi(this)) AppSettings.setClusterYandex(this, true)
         ClusterOverlay.init(this)
         ClusterSetup.restoreOnStart(this)
         // Координаты навигатора: внешний GPS / опережение (по настройке; старую подмену снимает).
@@ -220,7 +223,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btn_cluster_navi).setOnClickListener {
             val next = when (clusterMode()) {
                 CLUSTER_OFF -> CLUSTER_YANDEX
-                CLUSTER_YANDEX -> CLUSTER_OURS
+                // «M1» — только Яндекс или выкл: своей карточки в теме нет.
+                CLUSTER_YANDEX -> if (m1Theme()) CLUSTER_OFF else CLUSTER_OURS
                 else -> CLUSTER_OFF
             }
             setClusterMode(next)
@@ -591,12 +595,14 @@ class MainActivity : AppCompatActivity() {
                 applyBarSide()
                 applyGrid(gridMode, gridCols, gridRows, gridNoGap)
                 // Выключили — выкл (Яндекс вернётся с приборки); включили — наша карточка.
-                if (!clusterNavi) setClusterMode(CLUSTER_OFF)
-                else if (clusterMode() == CLUSTER_OFF) setClusterMode(CLUSTER_OURS)
                 if (clusterTheme != AppSettings.clusterTheme(this)) {
                     AppSettings.setClusterTheme(this, clusterTheme)
                     ClusterOverlay.applyTheme()
                 }
+                // «M1» — посередине всегда карта Яндекса, своей карточки нет.
+                val ours = if (m1Theme()) CLUSTER_YANDEX else CLUSTER_OURS
+                if (!clusterNavi) setClusterMode(CLUSTER_OFF)
+                else if (clusterMode() != CLUSTER_YANDEX && (clusterMode() == CLUSTER_OFF || m1Theme())) setClusterMode(ours)
                 // Шторка: настройка проверяется при следующем старте.
                 AppSettings.setShadeResume(this, shade)
                 // Радио: проверяется при следующем запуске приложения.
@@ -779,6 +785,9 @@ class MainActivity : AppCompatActivity() {
             }
         }.start()
     }
+
+    /** Тема приборки «M1» — в ней на приборке всегда Яндекс (или выкл). */
+    private fun m1Theme() = AppSettings.clusterTheme(this) == AppSettings.CLUSTER_THEME_M1
 
     /** Что сейчас на приборке по настройкам: [CLUSTER_OFF], [CLUSTER_YANDEX], [CLUSTER_OURS]. */
     private fun clusterMode(): Int = when {
