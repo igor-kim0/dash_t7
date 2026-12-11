@@ -96,7 +96,7 @@ class ClusterGuidanceView(context: Context) : View(context) {
      * Тема приборки ([AppSettings.clusterTheme]): [AppSettings.CLUSTER_THEME_STOCK] —
      * карточка маршрута поверх штатных приборов; своя тема
      * («Ретро» — [com.dash.headunit.widgets.RetroSpeedometerView], [R8Cluster],
-     * «Тест» — [ModernCluster], «M» — [MCluster], «S» — [SCluster]) — свой прибор вместо карточки;
+     * «Тест» — [ModernCluster], «M» и «M1» — [MCluster], «S» — [SCluster]) — свой прибор вместо карточки;
      * штатные приборы при этом прячет [ClusterGauges].
      */
     var theme: Int = AppSettings.CLUSTER_THEME_STOCK
@@ -120,6 +120,17 @@ class ClusterGuidanceView(context: Context) : View(context) {
     }
 
 
+    /**
+     * Окно над Яндексом на приборке ([ClusterOverlay], тема «M1»): посередине
+     * прозрачно — там карта, по бокам приборы.
+     */
+    var overMap = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     /** Своя тема (не «Штатная») — рисуем свой тахометр. */
     val custom: Boolean
         get() = theme != AppSettings.CLUSTER_THEME_STOCK
@@ -136,6 +147,7 @@ class ClusterGuidanceView(context: Context) : View(context) {
     private val r8Painter by lazy { R8Cluster(this) }
     private val testPainter by lazy { ModernCluster(this, full = true) }
     private val mPainter by lazy { MCluster(this) }
+    private val m1Painter by lazy { MCluster(this, m1 = true) }
     private val sPainter by lazy { SCluster(this) }
 
     /** Начало пробега стрелки при включении темы (0 — ещё не было). */
@@ -174,7 +186,8 @@ class ClusterGuidanceView(context: Context) : View(context) {
             // «Тест» и «M» рисуют часы — перерисовать и со сменой минуты.
             val minute = System.currentTimeMillis() / 60_000
             val changed = nr != shownRpm || speed?.let { Math.round(it) } != speedNow?.let { Math.round(it) } ||
-                ((theme == AppSettings.CLUSTER_THEME_TEST || theme == AppSettings.CLUSTER_THEME_M) && minute != lastMinute) ||
+                ((theme == AppSettings.CLUSTER_THEME_TEST || theme == AppSettings.CLUSTER_THEME_M ||
+                    theme == AppSettings.CLUSTER_THEME_M1) && minute != lastMinute) ||
                 // «S»: лампы-светодиоды (поворотники мигают) и мигающее двоеточие часов — каждый опрос.
                 theme == AppSettings.CLUSTER_THEME_S
             lastMinute = minute
@@ -258,12 +271,19 @@ class ClusterGuidanceView(context: Context) : View(context) {
     private val dst = RectF()
 
     override fun onDraw(canvas: Canvas) {
+        if (overMap && !calibration && (blank || theme != AppSettings.CLUSTER_THEME_M1)) {
+            // Над картой без своей «M1» (сменили тему) или занавес — только прозрачно.
+            canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+            return
+        }
         if (custom && !calibration && !blank) {
             val g = guidance ?: Guidance()
             if (theme == AppSettings.CLUSTER_THEME_R8) {
                 r8Painter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
             } else if (theme == AppSettings.CLUSTER_THEME_M) {
                 mPainter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
+            } else if (theme == AppSettings.CLUSTER_THEME_M1) {
+                m1Painter.draw(canvas, g, speedNow, shownRpm, sweepSpeed, overMap)
             } else if (theme == AppSettings.CLUSTER_THEME_S) {
                 sPainter.draw(canvas, g, speedNow, shownRpm, sweepSpeed)
             } else if (theme == AppSettings.CLUSTER_THEME_TEST) {

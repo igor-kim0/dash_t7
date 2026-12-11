@@ -55,7 +55,8 @@ import com.dash.headunit.settings.AppSettings
  *
  * Режим «Яндекс на приборке» ([setYandex], [NaviOnCluster]): на дисплее 1
  * сам навигатор, нашего окна нет (оверлей лёг бы поверх карты), панель
- * «Карты» поднята как обычно.
+ * «Карты» поднята как обычно. Исключение — тема «M1»: наше окно остаётся
+ * поверх, прозрачное посередине ([overMap]), навигатор ужат до этой полосы.
  *
  * Калибровка ([toggleCalibration], кнопка на экране диагностики) — окно на весь
  * дисплей 1 с сеткой координат и образцом маршрута ([SAMPLE]), панель
@@ -123,10 +124,13 @@ object ClusterOverlay {
             val ctx = app ?: return@post
             if (on) {
                 if (!calibration) removeView()
+                // «M1» — приборы по бокам, посередине прозрачно (там карта).
+                if (overMap(ctx)) addView(ctx)
                 status("на приборке Яндекс Навигатор")
                 naviArea(ctx, true)
             } else {
                 status("на приборке снова наше окно")
+                if (view?.overMap == true) removeView()
                 if (AppSettings.clusterNavi(ctx) && view == null && addView(ctx)) naviArea(ctx, true)
             }
         }
@@ -151,7 +155,9 @@ object ClusterOverlay {
     /**
      * Дисплей приборки и границы навигатора на нём (для [NaviOnCluster]) —
      * весь дисплей, без ужимания до полосы карточки (решение пользователя
-     * 2026-11-11); null — дисплея нет.
+     * 2026-11-11); у темы «M1» — полоса между прибором температур и
+     * спидометром ([MCluster.MAP_LEFT]..[MCluster.mapRight]), чтобы кнопки
+     * Яндекса не ушли под приборы; null — дисплея нет.
      */
     fun clusterTarget(context: Context): Pair<Int, Rect>? {
         val ctx = context.applicationContext
@@ -159,6 +165,11 @@ object ClusterOverlay {
         val size = android.graphics.Point().also {
             @Suppress("DEPRECATION")
             display.getRealSize(it)
+        }
+        if (AppSettings.clusterTheme(ctx) == AppSettings.CLUSTER_THEME_M1) {
+            val left = Math.round(MCluster.MAP_LEFT * size.x / 1920f)
+            val right = Math.round(MCluster.mapRight(size.x, size.y))
+            return display.displayId to Rect(left, 0, right, size.y)
         }
         return display.displayId to Rect(0, 0, size.x, size.y)
     }
@@ -168,6 +179,16 @@ object ClusterOverlay {
         main.post {
             val ctx = app ?: return@post
             view?.theme = AppSettings.clusterTheme(ctx)
+            // Яндекс на приборке: границы окна навигатора — по теме («M1» — полоса посередине),
+            // наше окно над картой — только у «M1».
+            if (yandex && NaviOnCluster.onCluster) {
+                clusterTarget(ctx)?.let { (id, band) -> NaviOnCluster.resizeOnCluster(ctx, YANDEX_NAVI, id, band) }
+            }
+            if (yandex && !calibration) {
+                val want = overMap(ctx)
+                if (want && view == null) addView(ctx)
+                if (!want && view != null) removeView()
+            }
             syncGauges()
             // Смена темы — штатное прячем заново (с прошлого раза могло вернуться).
             ClusterGauges.rehide()
@@ -213,7 +234,10 @@ object ClusterOverlay {
             naviArea(ctx, true)
         } else {
             status("калибровка выключена")
-            if (yandex) removeView()
+            if (yandex) {
+                removeView()
+                if (overMap(ctx)) addView(ctx)
+            }
             if (!AppSettings.clusterNavi(ctx)) {
                 removeView()
                 naviArea(ctx, false)
@@ -252,6 +276,7 @@ object ClusterOverlay {
         AppSettings.CLUSTER_THEME_R8 -> "«Audi R8»"
         AppSettings.CLUSTER_THEME_TEST -> "«Тест»"
         AppSettings.CLUSTER_THEME_M -> "«M»"
+        AppSettings.CLUSTER_THEME_M1 -> "«M1»"
         AppSettings.CLUSTER_THEME_S -> "«S»"
         else -> "«Штатная»"
     }
@@ -419,9 +444,14 @@ object ClusterOverlay {
             ?: dm.displays.firstOrNull { it.displayId != Display.DEFAULT_DISPLAY }
     }
 
+    /** Яндекс на приборке + тема «M1» — наше окно прозрачное посередине. */
+    private fun overMap(ctx: Context): Boolean =
+        yandex && !calibration && AppSettings.clusterTheme(ctx) == AppSettings.CLUSTER_THEME_M1
+
     private fun addView(ctx: Context): Boolean {
-        // Яндекс на дисплее 1 сам — окно не нужно, панель поднимать можно.
-        if (yandex && !calibration) return true
+        val overMap = overMap(ctx)
+        // Яндекс на дисплее 1 сам — окно не нужно (кроме «M1»), панель поднимать можно.
+        if (yandex && !calibration && !overMap) return true
         val display = clusterDisplay(ctx)
         if (display == null) {
             status("второго дисплея (приборки) нет")
@@ -449,6 +479,7 @@ object ClusterOverlay {
                 calibration = this@ClusterOverlay.calibration
                 blank = covering
                 theme = AppSettings.clusterTheme(ctx)
+                this.overMap = overMap
             }
             @Suppress("DEPRECATION")
             val lp = WindowManager.LayoutParams(
@@ -460,7 +491,7 @@ object ClusterOverlay {
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_FULLSCREEN or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                PixelFormat.OPAQUE
+                if (overMap) PixelFormat.TRANSLUCENT else PixelFormat.OPAQUE
             ).apply { title = "DashCluster" }
             wm.addView(v, lp)
             view = v

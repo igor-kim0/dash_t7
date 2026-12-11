@@ -39,11 +39,18 @@ import com.dash.headunit.widgets.gearUnknownRaw
  *
  * Ночью (флаг день/ночь ГУ) кольцо тёмное, риски и цифры светлые.
  *
+ * Вариант «M1» ([m1]): тот же спидометр прижат к правому краю, боковых
+ * блоков (дата, поездка, карточка навигации, что играет, гнёзда ламп)
+ * нет, прибор температур — на месте; посередине, между ними, при
+ * «Яндекс на приборке» ([draw] overMap) — прозрачная полоса
+ * [MAP_LEFT]..[mapRight], там карта (окно навигатора ужато до неё,
+ * [ClusterOverlay.clusterTarget]); иначе там чёрно.
+ *
  * Статичная часть (колодец, кольцо, риски, цифры) — в кэшированном
  * битмапе, перерисовывается только при смене размера. Стрелка сглажена:
  * пока догоняет скорость — кадры через postInvalidateOnAnimation.
  */
-class MCluster(private val view: ClusterGuidanceView) {
+class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = false) {
 
     private val white = Color.rgb(0xF4, 0xF5, 0xF6)
     private val grey = Color.rgb(0x8A, 0x92, 0x9C)
@@ -70,6 +77,7 @@ class MCluster(private val view: ClusterGuidanceView) {
     private var bg: Bitmap? = null
     /** Для какого режима нарисован [bg]. */
     private var bgNight = false
+    private var bgOverMap = false
 
     /**
      * Ночь по флагу день/ночь ГУ (Desay 5,1) — тот же, по которому ГУ
@@ -90,12 +98,14 @@ class MCluster(private val view: ClusterGuidanceView) {
     private var needleAt = 0L
 
     /** [rpm] — уже сглаженные обороты (и пробег на старте), null — нет данных. */
-    fun draw(canvas: Canvas, g: Guidance, speed: Float?, rpm: Float?, sweepSpeed: Int?) {
+    fun draw(canvas: Canvas, g: Guidance, speed: Float?, rpm: Float?, sweepSpeed: Int?, overMap: Boolean = false) {
         val s = view.height / 720f
-        val cx = view.width / 2f
+        val cx = centerX(s)
         val cy = CY * s
         pollNight()
-        canvas.drawBitmap(ensureBg(s) ?: return, 0f, 0f, bmpPaint)
+        val over = m1 && overMap
+        if (over) canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+        canvas.drawBitmap(ensureBg(s, over) ?: return, 0f, 0f, bmpPaint)
 
         // На старте — пробег стрелки по всей шкале (виду: 0..SPEED_MAX → 0..MAX).
         val target = sweepSpeed?.let { it * MAX / ModernCluster.SPEED_MAX } ?: speed
@@ -116,7 +126,7 @@ class MCluster(private val view: ClusterGuidanceView) {
         canvas.drawText(hm, cx, CLOCK_Y * s, text)
 
         // Слева и справа — блоки как у «Тест» (знак ограничения — в карточке навигации).
-        sides.drawSides(canvas, g, cx, cy, R_WELL * s, s, TRIP_GAP, leftBottom = false)
+        if (!m1) sides.drawSides(canvas, g, cx, cy, R_WELL * s, s, TRIP_GAP, leftBottom = false)
         val eng = engineC()
         temps.draw(canvas, s, eng, CarHub.data?.gearboxTempC, eng?.let { engineTempColor(it, white) } ?: white)
     }
@@ -167,21 +177,33 @@ class MCluster(private val view: ClusterGuidanceView) {
 
     // ── Статичный слой ────────────────────────────────────────────────
 
-    private fun ensureBg(s: Float): Bitmap? {
+    /** Центр спидометра: «M» — середина экрана, «M1» — у правого края. */
+    private fun centerX(s: Float): Float =
+        if (m1) view.width - R_WELL * s else view.width / 2f
+
+    private fun ensureBg(s: Float, overMap: Boolean): Bitmap? {
         val w = view.width
         val h = view.height
         if (w <= 0 || h <= 0) return null
-        bg?.let { if (it.width == w && it.height == h && bgNight == night) return it }
+        bg?.let { if (it.width == w && it.height == h && bgNight == night && bgOverMap == overMap) return it }
         bg?.recycle()
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        drawStatic(Canvas(b), w / 2f, CY * s, s)
+        drawStatic(Canvas(b), centerX(s), CY * s, s, overMap)
         bg = b
         bgNight = night
+        bgOverMap = overMap
         return b
     }
 
-    private fun drawStatic(c: Canvas, cx: Float, cy: Float, s: Float) {
+    private fun drawStatic(c: Canvas, cx: Float, cy: Float, s: Float, overMap: Boolean) {
         c.drawColor(Color.BLACK)
+        // «M1» над картой: полоса между приборами — дыра до окна навигатора.
+        if (overMap) {
+            c.save()
+            c.clipRect(MAP_LEFT * view.width / 1920f, 0f, mapRight(view.width, view.height), view.height.toFloat())
+            c.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+            c.restore()
+        }
 
         // Колодец: тёмная воронка с металлической кромкой.
         val rw = R_WELL * s
@@ -548,6 +570,11 @@ class MCluster(private val view: ClusterGuidanceView) {
          * низ колодца уходит за край экрана, концы кольца — выше y = 720.
          */
         const val CY = 392f
+        /** «M1»: левый край карты — правее колодца прибора температур (x 44..448). */
+        const val MAP_LEFT = 456f
+
+        /** «M1»: правый край карты — левый край колодца спидометра (px дисплея [w]×[h]). */
+        fun mapRight(w: Int, h: Int): Float = w - 2f * R_WELL * h / 720f
         const val R_WELL = 384f
         const val R_RING_OUT = 366f
         const val R_RING_IN = 280f

@@ -60,7 +60,9 @@ object AppSettings {
      * ([com.dash.headunit.navi.cluster.ModernCluster]); [CLUSTER_THEME_M] — «M»:
      * спидометр с белым кольцом и экраном в центре ([com.dash.headunit.navi.cluster.MCluster]);
      * [CLUSTER_THEME_S] — «S»: «разобранная» приборка — плата с семисегментными
-     * индикаторами и светодиодами ([com.dash.headunit.navi.cluster.SCluster]).
+     * индикаторами и светодиодами ([com.dash.headunit.navi.cluster.SCluster]);
+     * [CLUSTER_THEME_M1] — «M1»: спидометр «M» справа, прибор температур слева,
+     * между ними карта Яндекса в режиме «Яндекс на приборке».
      * Во всех своих темах штатный слой приборки спрятан
      * ([com.dash.headunit.navi.cluster.ClusterGauges]). Рисуется в окне
      * маршрута на приборке, т. е. при [clusterNavi].
@@ -86,6 +88,7 @@ object AppSettings {
     const val CLUSTER_THEME_S = 5
     /** Бывшая «А» (удалена 2026-12-09): номер не занимать. */
     private const val CLUSTER_THEME_A = 6
+    const val CLUSTER_THEME_M1 = 7
 
     /**
      * Сколько дней хранить журнал поездок ([TripTracker]):
