@@ -59,6 +59,14 @@ class MTempGauge(private val view: View) {
         val cx = gx()
         val cy = gy(s)
         val rw = R_WELL * s
+        // Вырез под штатные лампы EPB/AVH справа снизу: колодец и кольцо их не перекрывают.
+        val sx = view.width / 1920f
+        val lampL = LAMPS_L * sx
+        val lampT = LAMPS_T * s
+        val lampR = LAMPS_R * sx
+        val lampB = LAMPS_B * s
+        c.save()
+        c.clipOutRect(lampL, lampT, lampR, lampB)
         fill.shader = RadialGradient(
             cx, cy, rw,
             intArrayOf(Color.rgb(0x1A, 0x1C, 0x20), Color.rgb(0x0C, 0x0D, 0x10), Color.rgb(0x24, 0x26, 0x2A)),
@@ -90,6 +98,18 @@ class MTempGauge(private val view: View) {
         stroke.strokeWidth = 1.5f * s
         stroke.color = if (night) Color.rgb(0x4A, 0x4E, 0x55) else Color.rgb(0x30, 0x33, 0x38)
         c.drawPath(path, stroke)
+        c.restore()
+
+        // Кромка по краю выреза — только внутри колодца.
+        c.save()
+        path.reset()
+        path.addCircle(cx, cy, rw - 1f * s, Path.Direction.CW)
+        c.clipPath(path)
+        stroke.strokeWidth = 2f * s
+        stroke.color = Color.rgb(0x6A, 0x6E, 0x75)
+        c.drawLine(lampL, lampT, lampR, lampT, stroke)
+        c.drawLine(lampL, lampT, lampL, lampB, stroke)
+        c.restore()
 
         // Цветные дуги по краю кольца: холодный и перегрев.
         val band = ro - 4f * s
@@ -274,6 +294,14 @@ class MTempGauge(private val view: View) {
          * Несимметрично: правый конец (8°) поднят над лампами стояночного/AUTO HOLD,
          * которые горят справа снизу (≈25–35° от центра прибора).
          */
+        /**
+         * Вырез под штатные лампы EPB-Red/AVH/EPB-Yellow (слоты 332..500 × 658..710 в T2/T2-navi,
+         * docs/research/cluster_lamps.md) с запасом 6 px.
+         */
+        const val LAMPS_L = 326f
+        const val LAMPS_T = 652f
+        const val LAMPS_R = 506f
+        const val LAMPS_B = 720f
         const val START = 140f
         const val SWEEP = 228f
         const val RING_PAD = 10f
