@@ -259,6 +259,9 @@ object ClimateHub {
 
     // ---------- чтение ----------
 
+    // Сиденья: кодировка 0,95/0,96 не подтверждена — значение > 3 не
+    // отбрасываем (было «нет данных» = выкл при греющем сиденье), виджет
+    // сам ограничивает уровень числом ступеней.
     private fun read(desay: DesayCarReader): ClimateState {
         // Инверсные флаги: 1 = «выкл», поэтому логическое значение — инверсия.
         val powerRaw = desay.readInt(G, 18) // 1 = активен
@@ -306,10 +309,10 @@ object ClimateHub {
             // Jarvis: SYNC читается с 16,3 (0 = вкл), обогрев лобового — 16,65.
             sync = boolOr(desay.readInt(G, 3))?.not(),
             windshieldHeat = boolOr(desay.readInt(G, 65)),
-            seatHeatDriver = desay.readInt(0, 95).takeIf { it in 0..3 },
-            seatHeatPass = desay.readInt(0, 96).takeIf { it in 0..3 },
-            seatHeatRearLeft = desay.readInt(0, 139).takeIf { it in 0..3 },
-            seatHeatRearRight = desay.readInt(0, 141).takeIf { it in 0..3 }
+            seatHeatDriver = desay.readInt(0, 95).takeIf { it >= 0 },
+            seatHeatPass = desay.readInt(0, 96).takeIf { it >= 0 },
+            seatHeatRearLeft = desay.readInt(0, 139).takeIf { it >= 0 },
+            seatHeatRearRight = desay.readInt(0, 141).takeIf { it >= 0 }
         )
     }
 

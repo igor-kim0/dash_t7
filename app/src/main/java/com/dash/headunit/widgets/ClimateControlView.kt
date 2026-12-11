@@ -371,6 +371,16 @@ class ClimateControlView(
     private fun seatValue(item: Item, bus: Int?): Int? {
         val local = seatLevel[item] ?: return bus.also { seatBus[item] = it }
         val quiet = SystemClock.uptimeMillis() - (lastTap[item] ?: 0L) >= SEAT_HOLD_MS
+        // Уровень из нашего тапа, а шина после удержания говорит обратное
+        // (вкл/выкл): запись не прошла или штатную панель трогали, пока
+        // держали тап, — верим шине, иначе «выкл» у нас при греющем сиденье.
+        // Гашение по остановке двигателя (без lastTap) сюда не попадает.
+        if (quiet && bus != null && lastTap.containsKey(item) && (bus > 0) != (local > 0)) {
+            seatLevel.remove(item)
+            lastTap.remove(item)
+            seatBus[item] = bus
+            return bus
+        }
         if (quiet && bus != null && seatBus.containsKey(item) && bus != seatBus[item]) {
             seatLevel.remove(item)
             seatBus[item] = bus
