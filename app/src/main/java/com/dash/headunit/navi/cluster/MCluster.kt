@@ -600,10 +600,10 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
 
         /**
          * «M1»: правый край карты, px дисплея шириной [w] — под левой частью спидометра.
-         * Яндекс ставит центр карты (стрелку) в середину окна: 1300 → центр на 650
+         * Яндекс ставит центр карты (стрелку) в середину окна: 1450 → центр на 725
          * (пользователь 2026-12-11: «центр левее»; до того — центр спидометра, 1536).
          */
-        const val MAP_RIGHT = 1300f
+        const val MAP_RIGHT = 1450f
 
         @Suppress("UNUSED_PARAMETER")
         fun mapRight(w: Int, h: Int): Float = MAP_RIGHT * w / 1920f
