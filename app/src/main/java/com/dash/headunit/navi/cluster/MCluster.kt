@@ -42,9 +42,11 @@ import com.dash.headunit.widgets.gearUnknownRaw
  * Вариант «M1» ([m1]): тот же спидометр прижат к правому краю, боковых
  * блоков (дата, поездка, карточка навигации, что играет, гнёзда ламп)
  * нет, прибор температур — на месте; посередине, между ними, при
- * «Яндекс на приборке» ([draw] overMap) — прозрачная полоса
- * [MAP_LEFT]..[mapRight], там карта (окно навигатора ужато до неё,
- * [ClusterOverlay.clusterTarget]); иначе там чёрно.
+ * «Яндекс на приборке» ([draw] overMap) — карта от левого края до центра
+ * спидометра ([mapRight]; окно навигатора ужато до неё,
+ * [ClusterOverlay.clusterTarget]), оба прибора поверх карты, стык размыт
+ * тёмным ореолом [MAP_FADE] вокруг колодцев и градиентом у правого края
+ * карты; иначе фон чёрный.
  *
  * Статичная часть (колодец, кольцо, риски, цифры) — в кэшированном
  * битмапе, перерисовывается только при смене размера. Стрелка сглажена:
@@ -195,15 +197,38 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
         return b
     }
 
+    /**
+     * «M1» над картой: фон прозрачный (там карта); правее конца карты —
+     * чёрное с размытым краем; вокруг колодцев спидометра и прибора
+     * температур — тёмный ореол, чтобы приборы не стояли на карте резкими кругами.
+     */
+    private fun drawMapEdges(c: Canvas, cx: Float, cy: Float, s: Float) {
+        val w = view.width.toFloat()
+        val h = view.height.toFloat()
+        val fade = MAP_FADE * s
+        val edge = mapRight(view.width, view.height)
+        fill.shader = android.graphics.LinearGradient(
+            edge - fade, 0f, edge, 0f, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP
+        )
+        c.drawRect(edge - fade, 0f, w, h, fill)
+        halo(c, cx, cy, R_WELL * s, fade)
+        halo(c, MTempGauge.GX * w / 1920f, MTempGauge.GY * s, MTempGauge.R_WELL * s, fade)
+        fill.shader = null
+    }
+
+    /** Ореол: чёрный под колодцем радиуса [r], к [r] + [fade] — в прозрачность. */
+    private fun halo(c: Canvas, x: Float, y: Float, r: Float, fade: Float) {
+        val out = r + fade
+        fill.shader = RadialGradient(
+            x, y, out,
+            intArrayOf(Color.BLACK, Color.BLACK, Color.argb(150, 0, 0, 0), Color.TRANSPARENT),
+            floatArrayOf(0f, r / out, (r + fade * 0.35f) / out, 1f), Shader.TileMode.CLAMP
+        )
+        c.drawCircle(x, y, out, fill)
+    }
+
     private fun drawStatic(c: Canvas, cx: Float, cy: Float, s: Float, overMap: Boolean) {
-        c.drawColor(Color.BLACK)
-        // «M1» над картой: полоса между приборами — дыра до окна навигатора.
-        if (overMap) {
-            c.save()
-            c.clipRect(MAP_LEFT * view.width / 1920f, 0f, mapRight(view.width, view.height), view.height.toFloat())
-            c.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
-            c.restore()
-        }
+        if (overMap) drawMapEdges(c, cx, cy, s) else c.drawColor(Color.BLACK)
 
         // Колодец: тёмная воронка с металлической кромкой.
         val rw = R_WELL * s
@@ -570,11 +595,11 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
          * низ колодца уходит за край экрана, концы кольца — выше y = 720.
          */
         const val CY = 392f
-        /** «M1»: левый край карты — правее колодца прибора температур (x 44..448). */
-        const val MAP_LEFT = 456f
+        /** «M1»: ширина размытия стыка карты и приборов. */
+        const val MAP_FADE = 56f
 
-        /** «M1»: правый край карты — левый край колодца спидометра (px дисплея [w]×[h]). */
-        fun mapRight(w: Int, h: Int): Float = w - 2f * R_WELL * h / 720f
+        /** «M1»: правый край карты (от левого края дисплея) — центр спидометра (px дисплея [w]×[h]). */
+        fun mapRight(w: Int, h: Int): Float = w - R_WELL * h / 720f
         const val R_WELL = 384f
         const val R_RING_OUT = 366f
         const val R_RING_IN = 280f

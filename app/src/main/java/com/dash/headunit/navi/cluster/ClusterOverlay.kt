@@ -56,7 +56,7 @@ import com.dash.headunit.settings.AppSettings
  * Режим «Яндекс на приборке» ([setYandex], [NaviOnCluster]): на дисплее 1
  * сам навигатор, нашего окна нет (оверлей лёг бы поверх карты), панель
  * «Карты» поднята как обычно. Исключение — тема «M1»: наше окно остаётся
- * поверх, прозрачное посередине ([overMap]), навигатор ужат до этой полосы.
+ * поверх, прозрачное над картой ([overMap]), навигатор — от левого края до центра спидометра.
  *
  * Калибровка ([toggleCalibration], кнопка на экране диагностики) — окно на весь
  * дисплей 1 с сеткой координат и образцом маршрута ([SAMPLE]), панель
@@ -155,9 +155,8 @@ object ClusterOverlay {
     /**
      * Дисплей приборки и границы навигатора на нём (для [NaviOnCluster]) —
      * весь дисплей, без ужимания до полосы карточки (решение пользователя
-     * 2026-11-11); у темы «M1» — полоса между прибором температур и
-     * спидометром ([MCluster.MAP_LEFT]..[MCluster.mapRight]), чтобы кнопки
-     * Яндекса не ушли под приборы; null — дисплея нет.
+     * 2026-11-11); у темы «M1» — от левого края до центра спидометра
+     * ([MCluster.mapRight]): правее карта всё равно под спидометром; null — дисплея нет.
      */
     fun clusterTarget(context: Context): Pair<Int, Rect>? {
         val ctx = context.applicationContext
@@ -167,9 +166,8 @@ object ClusterOverlay {
             display.getRealSize(it)
         }
         if (AppSettings.clusterTheme(ctx) == AppSettings.CLUSTER_THEME_M1) {
-            val left = Math.round(MCluster.MAP_LEFT * size.x / 1920f)
             val right = Math.round(MCluster.mapRight(size.x, size.y))
-            return display.displayId to Rect(left, 0, right, size.y)
+            return display.displayId to Rect(0, 0, right, size.y)
         }
         return display.displayId to Rect(0, 0, size.x, size.y)
     }
