@@ -59,14 +59,17 @@ class MTempGauge(private val view: View) {
         val cx = gx()
         val cy = gy(s)
         val rw = R_WELL * s
-        // Вырез под штатные лампы EPB/AVH справа снизу: колодец и кольцо их не перекрывают.
-        val sx = view.width / 1920f
-        val lampL = LAMPS_L * sx
-        val lampT = LAMPS_T * s
-        val lampR = LAMPS_R * sx
-        val lampB = LAMPS_B * s
+        // Справа снизу (WELL_END..90°) внешний край колодца не рисуется — там штатные
+        // лампы стояночного/AUTO HOLD: светлый край и кромка заканчиваются дугой над ними.
         c.save()
-        c.clipOutRect(lampL, lampT, lampR, lampB)
+        oval.set(cx - rw - 4f * s, cy - rw - 4f * s, cx + rw + 4f * s, cy + rw + 4f * s)
+        path.reset()
+        path.arcTo(oval, WELL_END, 90f - WELL_END, true)
+        val rc = (R_RING_OUT + 4f) * s
+        oval.set(cx - rc, cy - rc, cx + rc, cy + rc)
+        path.arcTo(oval, 90f, WELL_END - 90f)
+        path.close()
+        c.clipOutPath(path)
         fill.shader = RadialGradient(
             cx, cy, rw,
             intArrayOf(Color.rgb(0x1A, 0x1C, 0x20), Color.rgb(0x0C, 0x0D, 0x10), Color.rgb(0x24, 0x26, 0x2A)),
@@ -74,14 +77,19 @@ class MTempGauge(private val view: View) {
         )
         c.drawCircle(cx, cy, rw, fill)
         fill.shader = null
+        c.restore()
         stroke.strokeWidth = 4f * s
+        stroke.strokeCap = Paint.Cap.ROUND
         stroke.shader = LinearGradient(
             cx, cy - rw, cx, cy + rw,
             intArrayOf(Color.rgb(0xC8, 0xCC, 0xD2), Color.rgb(0x4A, 0x4E, 0x55), Color.rgb(0x9A, 0x9E, 0xA5)),
             floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
         )
-        c.drawCircle(cx, cy, rw - 2f * s, stroke)
+        val rr = rw - 2f * s
+        oval.set(cx - rr, cy - rr, cx + rr, cy + rr)
+        c.drawArc(oval, 90f, 270f + WELL_END, false, stroke)
         stroke.shader = null
+        stroke.strokeCap = Paint.Cap.BUTT
 
         // Кольцо внешней шкалы (двигатель).
         val ro = R_RING_OUT * s
@@ -98,18 +106,6 @@ class MTempGauge(private val view: View) {
         stroke.strokeWidth = 1.5f * s
         stroke.color = if (night) Color.rgb(0x4A, 0x4E, 0x55) else Color.rgb(0x30, 0x33, 0x38)
         c.drawPath(path, stroke)
-        c.restore()
-
-        // Кромка по краю выреза — только внутри колодца.
-        c.save()
-        path.reset()
-        path.addCircle(cx, cy, rw - 1f * s, Path.Direction.CW)
-        c.clipPath(path)
-        stroke.strokeWidth = 2f * s
-        stroke.color = Color.rgb(0x6A, 0x6E, 0x75)
-        c.drawLine(lampL, lampT, lampR, lampT, stroke)
-        c.drawLine(lampL, lampT, lampL, lampB, stroke)
-        c.restore()
 
         // Цветные дуги по краю кольца: холодный и перегрев.
         val band = ro - 4f * s
@@ -295,13 +291,10 @@ class MTempGauge(private val view: View) {
          * которые горят справа снизу (≈25–35° от центра прибора).
          */
         /**
-         * Вырез под штатные лампы EPB-Red/AVH/EPB-Yellow (слоты 332..500 × 658..710 в T2/T2-navi,
-         * docs/research/cluster_lamps.md) с запасом 6 px.
+         * Конец внешнего края колодца справа (° от «3 часов»): лампы EPB/AVH
+         * (слоты y 658..710 в T2/T2-navi, docs/research/cluster_lamps.md) начинаются ниже ≈18°.
          */
-        const val LAMPS_L = 326f
-        const val LAMPS_T = 652f
-        const val LAMPS_R = 506f
-        const val LAMPS_B = 720f
+        const val WELL_END = 12f
         const val START = 140f
         const val SWEEP = 228f
         const val RING_PAD = 10f
