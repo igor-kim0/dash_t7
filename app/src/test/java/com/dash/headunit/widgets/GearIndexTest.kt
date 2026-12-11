@@ -1,6 +1,8 @@
 package com.dash.headunit.widgets
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Селектор Desay (4,26) → ячейка ряда R N P 1–7 (сырое = 4 + передача в D). */
@@ -36,5 +38,19 @@ class GearIndexTest {
         assertEquals(-1, gearIndex(0))
         assertEquals(-1, gearIndex(4))
         assertEquals(-1, gearIndex(12))
+        assertEquals(-1, gearIndex(20))
+    }
+
+    @Test
+    fun manual_m1toM7() {
+        assertEquals(3, gearIndex(13)) // M1
+        assertEquals(4, gearIndex(14)) // M2
+        assertEquals(9, gearIndex(19)) // M7
+        assertTrue(gearManual(13))
+        assertTrue(gearManual(19))
+        assertFalse(gearManual(5))
+        assertFalse(gearManual(12))
+        assertFalse(gearManual(null))
+        assertEquals(null, gearUnknownRaw(14))
     }
 }

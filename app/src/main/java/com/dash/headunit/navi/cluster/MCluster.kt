@@ -19,6 +19,7 @@ import com.dash.headunit.car.DriveMode
 import com.dash.headunit.widgets.engineTempColor
 import com.dash.headunit.widgets.fuelLevelColor
 import com.dash.headunit.widgets.gearIndex
+import com.dash.headunit.widgets.gearManual
 import com.dash.headunit.widgets.gearUnknownRaw
 
 /**
@@ -443,23 +444,25 @@ class MCluster(private val view: ClusterGuidanceView) {
             return
         }
         val gear = GEARS[gi]
-        val active = if (gi >= 3) "D" else gear
+        val manual = gearManual(raw)
+        val drive = if (manual) "M" else "D"
+        val active = if (gi >= 3) drive else gear
         val step = 54f * s
-        for ((i, letter) in listOf("P", "R", "N", "D").withIndex()) {
+        for ((i, letter) in listOf("P", "R", "N", drive).withIndex()) {
             val x = cx + (i - 1.5f) * step
             val on = letter == active
             text.textSize = if (on) 46f * s else 36f * s
             text.color = when {
                 !on -> dimGear
                 letter == "R" -> amber
-                letter == "D" -> green
+                letter == drive -> green
                 else -> white
             }
             c.drawText(letter, x, y, text)
-            if (on && letter == "D") {
+            if (on && letter == drive) {
                 text.textSize = 24f * s
                 text.textAlign = Paint.Align.LEFT
-                c.drawText(gear, x + 16f * s, y, text)
+                c.drawText(gear, x + (if (manual) 20f else 16f) * s, y, text)
                 text.textAlign = Paint.Align.CENTER
             }
         }

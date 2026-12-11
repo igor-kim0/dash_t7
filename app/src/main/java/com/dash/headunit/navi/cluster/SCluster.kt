@@ -16,6 +16,7 @@ import com.dash.headunit.car.CarHub
 import com.dash.headunit.car.ClusterPps
 import com.dash.headunit.car.CoolantCalibration
 import com.dash.headunit.widgets.gearIndex
+import com.dash.headunit.widgets.gearManual
 import com.dash.headunit.widgets.gearUnknownRaw
 import java.util.Calendar
 import java.util.Locale
@@ -250,7 +251,7 @@ class SCluster(private val view: ClusterGuidanceView) {
 
     private fun fixed1(v: Float, max: Float) = String.format(Locale.ROOT, "%.1f", v.coerceIn(0f, max))
 
-    /** Передача: P / r / n, в D — «d» и номер передачи. */
+    /** Передача: P / r / n, в D — «d» и номер, в M — только номер (буквы M в 7 сегментах нет). */
     private fun gearText(raw: Int?): String {
         val gi = gearIndex(raw)
         if (gi < 0) return gearUnknownRaw(raw)?.let { (it % 100).toString().padStart(2) } ?: "--"
@@ -258,7 +259,7 @@ class SCluster(private val view: ClusterGuidanceView) {
             0 -> "r "
             1 -> "n "
             2 -> "P "
-            else -> "d" + GEARS[gi]
+            else -> (if (gearManual(raw)) " " else "d") + GEARS[gi]
         }
     }
 

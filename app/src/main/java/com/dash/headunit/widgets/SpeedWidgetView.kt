@@ -25,15 +25,25 @@ import java.util.Locale
  * 5 при 0 км/ч = D1 на месте (а не «5-я на месте»).
  * N=3 — вывод по порядку (в записях не встречалась!): включить N —
  * должна загореться синяя N, иначе сообщить сырое значение (тестовый
- * виджет). 4 и 12+ — неизвестно, не подсвечиваем.
+ * виджет). Ручной режим M (с ГУ 2026-12-11): 13 = M1, 14 = M2 …
+ * (19 = M7, по аналогии) — та же цифра, см. [gearManual].
+ * 4, 12 и 20+ — неизвестно, не подсвечиваем.
  */
 internal fun gearIndex(raw: Int?): Int = when (raw) {
     2 -> 0 // R
     3 -> 1 // N (вывод, требует проверки на ГУ)
     1 -> 2 // P (D1 = 5, неоднозначности с тормозом больше нет)
     // Цифра raw-4 в списке [R,N,P,1..7]: индекс = 3 + (raw-4-1) = raw-2.
-    else -> if (raw != null && raw in 5..11) raw - 2 else -1 // 5→«1» … 11→«7»
+    else -> when {
+        raw == null -> -1
+        raw in 5..11 -> raw - 2 // D: 5→«1» … 11→«7»
+        raw in 13..19 -> raw - 10 // M: 13→«1» … 19→«7»
+        else -> -1
+    }
 }
+
+/** Ручной режим (M1..M7): цифру передачи показывать с «M», а не с «D». */
+internal fun gearManual(raw: Int?): Boolean = raw != null && raw in 13..19
 
 /**
  * Сырое значение (4,26), которого нет в карте [gearIndex] (напр. ручной
@@ -66,7 +76,7 @@ class SpeedWidgetView(
     private val speedValue = TextView(context)
     private val rpmValue = TextView(context)
     private val gearCells = mutableListOf<TextView>()
-    /** «?N» — сырое значение селектора вне карты (см. [gearUnknownRaw]). */
+    /** «?N» — сырое значение вне карты ([gearUnknownRaw]) или «M» в ручном режиме. */
     private val unknownCell = TextView(context)
     private val speedUnit = TextView(context)
     private val rpmUnit = TextView(context)
@@ -206,7 +216,7 @@ class SpeedWidgetView(
     private var shownSpeed: String? = null
     private var shownRpm: String? = null
     private var shownGear = Int.MIN_VALUE
-    private var shownUnknown: Int? = null
+    private var shownUnknown: String? = null
 
     private fun render() {
         val d = CarHub.data ?: DemoData.car()
@@ -221,11 +231,13 @@ class SpeedWidgetView(
             rpmValue.text = rpm
         }
 
-        val unknown = gearUnknownRaw(d.gearRaw)
-        if (unknown != shownUnknown) {
-            shownUnknown = unknown
-            unknownCell.text = unknown?.let { "?$it" }
-            unknownCell.visibility = if (unknown != null) VISIBLE else GONE
+        // «?N» — код вне карты; «M» — ручной режим (цифра подсвечена в ряду).
+        val extra = gearUnknownRaw(d.gearRaw)?.let { "?$it" }
+            ?: if (gearManual(d.gearRaw)) "M" else null
+        if (extra != shownUnknown) {
+            shownUnknown = extra
+            unknownCell.text = extra
+            unknownCell.visibility = if (extra != null) VISIBLE else GONE
         }
 
         val current = gearIndex(d.gearRaw)

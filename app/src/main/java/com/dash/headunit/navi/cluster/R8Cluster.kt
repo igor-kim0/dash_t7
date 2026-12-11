@@ -16,6 +16,7 @@ import com.dash.headunit.car.CoolantCalibration
 import com.dash.headunit.widgets.engineTempColor
 import com.dash.headunit.widgets.fuelLevelColor
 import com.dash.headunit.widgets.gearIndex
+import com.dash.headunit.widgets.gearManual
 import com.dash.headunit.widgets.gearUnknownRaw
 
 /**
@@ -447,16 +448,17 @@ class R8Cluster(private val view: ClusterGuidanceView) {
         if (gi >= 0) {
             val gear = GEARS[gi]
             val drive = gi >= 3
+            val manual = gearManual(gearRaw)
             label.color = if (gear == "R") amber else white
             label.textSize = r * 0.13f
-            c.drawText(if (drive) "D$gear" else gear, cx, cy + r * 0.34f, label)
+            c.drawText(if (drive) (if (manual) "M$gear" else "D$gear") else gear, cx, cy + r * 0.34f, label)
             label.color = grey
             label.textSize = r * 0.05f
             val mode = when (gear) {
                 "P" -> "ПАРКОВКА"
                 "R" -> "НАЗАД"
                 "N" -> "НЕЙТРАЛЬ"
-                else -> "АВТО"
+                else -> if (manual) "РУЧНОЙ" else "АВТО"
             }
             c.drawText(mode, cx, cy + r * 0.43f, label)
         }

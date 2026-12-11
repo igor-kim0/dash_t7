@@ -21,6 +21,7 @@ import com.dash.headunit.car.ClusterPps
 import com.dash.headunit.car.CoolantCalibration
 import com.dash.headunit.car.DriveMode
 import com.dash.headunit.widgets.gearIndex
+import com.dash.headunit.widgets.gearManual
 import com.dash.headunit.widgets.gearUnknownRaw
 import java.util.Locale
 
@@ -631,22 +632,23 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
         }
         val label = GEARS[gi]
         val drive = gi >= 3
+        val manual = gearManual(raw)
         bold.textSize = 80f * s
         bold.color = if (label == "R") amber else white
         val gy = top + 122f * s
-        c.drawText(if (drive) "D" else label, cx, gy, bold)
+        c.drawText(if (drive) (if (manual) "M" else "D") else label, cx, gy, bold)
         if (drive) {
-            // Номер передачи мелко справа от D.
+            // Номер передачи мелко справа от D/M (M шире).
             bold.textSize = 36f * s
             bold.textAlign = Paint.Align.LEFT
-            c.drawText(label, cx + 32f * s, gy, bold)
+            c.drawText(label, cx + (if (manual) 40f else 32f) * s, gy, bold)
             bold.textAlign = Paint.Align.CENTER
         }
         val badge = when (label) {
             "P" -> "ПАРКОВКА"
             "R" -> "НАЗАД"
             "N" -> "НЕЙТРАЛЬ"
-            else -> "АВТО"
+            else -> if (manual) "РУЧНОЙ" else "АВТО"
         }
         text.textSize = 22f * s
         val bw = text.measureText(badge) + 22f * s
