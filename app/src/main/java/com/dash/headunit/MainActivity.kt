@@ -2413,7 +2413,9 @@ class MainActivity : AppCompatActivity() {
             "eng" to R.string.car_item_eng,
             "range" to R.string.car_item_range,
             "tires" to R.string.car_item_tires,
-            "inst" to R.string.car_item_inst
+            "inst" to R.string.car_item_inst,
+            "dct" to R.string.car_item_dct,
+            "clutch" to R.string.car_item_clutch
         )
         val icons = mapOf(
             "fuel" to R.drawable.ic_fuel,
@@ -2421,7 +2423,9 @@ class MainActivity : AppCompatActivity() {
             "eng" to R.drawable.ic_thermo,
             "range" to R.drawable.ic_range,
             "tires" to R.drawable.ic_tire,
-            "inst" to R.drawable.ic_fuel_drop
+            "inst" to R.drawable.ic_fuel_drop,
+            "dct" to R.drawable.ic_gearbox,
+            "clutch" to R.drawable.ic_clutch
         )
         val orderRaw = settingsStore.getOption(widgetId, CarWidgetView.OPT_ORDER, "")
         val savedOrder = orderRaw.split(',')

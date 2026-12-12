@@ -6,6 +6,7 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -134,7 +135,7 @@ class CarWidgetView(
     private val theme: DashTheme = DashTheme.DARK,
     private val widgetId: String? = null,
     private val settings: WidgetSettingsStore? = null
-) : LinearLayout(context) {
+) : ViewGroup(context) {
 
     private val locale = Locale("ru")
     private val hubListener: () -> Unit = { render() }
@@ -166,44 +167,35 @@ class CarWidgetView(
     private val instUnit = unitView()
     private val instSub = subView()
     private val instIcon = iconView(R.drawable.ic_fuel_drop)
+    private val dctValue = valueView()
+    private val dctUnit = unitView()
+    private val dctSub = subView()
+    private val dctIcon = iconView(R.drawable.ic_gearbox)
+    private val clutchValue = valueView()
+    private val clutchUnit = unitView()
+    private val clutchSub = subView()
+    private val clutchIcon = iconView(R.drawable.ic_clutch)
 
     // Объявлены до init: заполняются в metric().
     private val metricViews = mutableListOf<MetricViews>()
     private var iconBeside = true
 
     init {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER_VERTICAL
-
-        val row = row()
-        val cols = orderedItems().map { key ->
-            when (key) {
+        orderedItems().forEach { key ->
+            val col = when (key) {
                 "batt" -> metric(battIcon, battValue, battUnit, battSub)
                 "eng" -> metric(engIcon, engValue, engUnit, engSub, unitTop = true)
                 "range" -> metric(rangeIcon, rangeValue, rangeUnit, rangeSub)
                 "tires" -> metric(tireIcon, tireValue, tireUnit, tireSub, iconDp = TIRE_ICON_DP)
                 "inst" -> metric(instIcon, instValue, instUnit, instSub)
+                "dct" -> metric(dctIcon, dctValue, dctUnit, dctSub, unitTop = true)
+                "clutch" -> metric(clutchIcon, clutchValue, clutchUnit, clutchSub, unitTop = true)
                 else -> metric(fuelIcon, fuelValue, fuelUnit, fuelSub)
             }
+            addView(col)
         }
-        // Колонки по ширине содержимого, свободное место — поровну между ними
-        // (равные промежутки, а не равные колонки).
-        cols.forEachIndexed { i, col ->
-            if (i > 0) row.addView(View(context), LayoutParams(0, 0, 1f))
-            row.addView(col, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        }
-        // Крайние метрики не должны липнуть к краям карточки.
-        row.setPadding(dp(SIDE_INDENT_DP), 0, dp(SIDE_INDENT_DP), 0)
-        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-
         setOnClickListener { CarHub.refresh() }
         render()
-    }
-
-    private fun row(): LinearLayout = LinearLayout(context).apply {
-        orientation = HORIZONTAL
-        // Колонки от верха: иконки и значения на одной высоте.
-        gravity = Gravity.TOP
     }
 
     private fun valueView(): TextView = TextView(context).apply {
@@ -232,6 +224,7 @@ class CarWidgetView(
         val col: LinearLayout,
         val top: LinearLayout,
         val icon: View,
+        val iconDp: Int,
         val value: TextView,
         val unit: TextView,
         val sub: TextView
@@ -252,81 +245,188 @@ class CarWidgetView(
         unitTop: Boolean = false,
         iconDp: Int = ICON_DP
     ): LinearLayout {
-        val col = LinearLayout(context).apply { orientation = VERTICAL }
+        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val iconSize = dp(iconDp)
         val top = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        top.addView(icon, LayoutParams(iconSize, iconSize).apply { rightMargin = dp(ICON_GAP_DP) })
+        top.addView(icon, LinearLayout.LayoutParams(iconSize, iconSize).apply { rightMargin = dp(ICON_GAP_DP) })
         val valueRow = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             // Единицы (л / В / ° / км) — по нижнему краю цифр, у всех метрик одинаково.
             gravity = Gravity.BOTTOM
         }
-        valueRow.addView(value, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        valueRow.addView(unit, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+        valueRow.addView(value, LinearLayout.LayoutParams(WRAP, WRAP))
+        valueRow.addView(unit, LinearLayout.LayoutParams(WRAP, WRAP).apply {
             if (unitTop) gravity = Gravity.TOP
         })
         top.addView(valueRow)
         col.addView(top)
         col.addView(sub)
-        metricViews += MetricViews(col, top, icon, value, unit, sub)
+        metricViews += MetricViews(col, top, icon, iconDp, value, unit, sub)
         return col
     }
 
     /** Иконка сбоку от значения ([beside]) или над ним — у всех метрик сразу. */
     private fun applyIconBeside(beside: Boolean) {
+        if (beside == iconBeside) return
         iconBeside = beside
         for (m in metricViews) {
-            m.top.orientation = if (beside) HORIZONTAL else VERTICAL
+            m.top.orientation = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             m.top.gravity = if (beside) Gravity.CENTER_VERTICAL else Gravity.START
-            (m.icon.layoutParams as LayoutParams).rightMargin = if (beside) dp(ICON_GAP_DP) else 0
         }
+        textScale = 0f // отступ иконки пересчитает setScale
     }
 
-    private fun textWidth(t: TextView): Int =
-        kotlin.math.ceil(t.paint.measureText(t.text.toString())).toInt() +
-            t.paddingLeft + t.paddingRight
+    // ---------- раскладка: сетка, заполняющая плитку ----------
 
-    /** Ширина метрики с иконкой сбоку: иконка + отступ + цифры + единица (или подпись, если шире). */
-    private fun besideWidth(m: MetricViews): Int {
-        val lp = m.icon.layoutParams as LayoutParams
-        val top = lp.width + dp(ICON_GAP_DP) + textWidth(m.value) + textWidth(m.unit)
-        return maxOf(top, textWidth(m.sub))
-    }
+    /** Итог [onMeasure]: колонок, ширины колонок и высоты строк. */
+    private var gridCols = 1
+    private var colW = IntArray(0)
+    private var rowH = IntArray(0)
 
+    /**
+     * Метрики — сеткой: число строк и масштаб (шрифты, иконки) подбираются
+     * так, чтобы содержимое было как можно крупнее и заполняло плитку:
+     * длинная низкая плитка — одна строка, высокая — две и больше.
+     * Перебираем строки 1..n и иконку сбоку / сверху, берём наибольший
+     * масштаб (до [MAX_SCALE]); почти равные — меньше строк и иконка сбоку.
+     */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        // Иконки сбоку, если все метрики с минимальными промежутками помещаются
-        // в ширину; не помещаются — сначала уменьшаем шрифт (до [MIN_TEXT_SCALE]),
-        // и только если и так тесно — иконки над значениями у всех.
-        val available = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight -
-            2 * dp(SIDE_INDENT_DP)
-        val unspecified = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
-        setTextScale(1f)
-        var need = besideNeed()
-        if (!unspecified && need > available) {
-            setTextScale((available.toFloat() / need * 0.98f).coerceAtLeast(MIN_TEXT_SCALE))
-            need = besideNeed()
+        val wSize = MeasureSpec.getSize(widthMeasureSpec)
+        val hSize = MeasureSpec.getSize(heightMeasureSpec)
+        val wFree = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+        val hFree = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED
+        val availW = (wSize - paddingLeft - paddingRight - 2 * dp(SIDE_INDENT_DP)).coerceAtLeast(1)
+        val availH = (hSize - paddingTop - paddingBottom - 2 * dp(V_INDENT_DP)).coerceAtLeast(1)
+        val n = metricViews.size
+        if (n == 0) {
+            setMeasuredDimension(wSize, hSize)
+            return
         }
-        val beside = unspecified || need <= available
-        if (beside != iconBeside) applyIconBeside(beside)
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        var bestK = -1f
+        var bestRows = 1
+        var bestBeside = true
+        for (beside in listOf(true, false)) {
+            applyIconBeside(beside)
+            setScale(1f)
+            val sizes = measureCols()
+            for (r in 1..n) {
+                val c = (n + r - 1) / r
+                if ((r - 1) * c >= n) continue // была бы пустая строка
+                val (needW, needH) = need(sizes, c)
+                val k = when {
+                    wFree && hFree -> 1f
+                    wFree -> availH.toFloat() / needH
+                    hFree -> availW.toFloat() / needW
+                    else -> minOf(availW.toFloat() / needW, availH.toFloat() / needH)
+                }
+                if (k > bestK * TIE) {
+                    bestK = k
+                    bestRows = r
+                    bestBeside = beside
+                }
+            }
+        }
+        applyIconBeside(bestBeside)
+        var k = bestK.coerceAtMost(MAX_SCALE)
+        val c = (n + bestRows - 1) / bestRows
+        // Шрифт масштабируется не строго линейно — дожимаем, пока не влезет.
+        var sizes: List<Pair<Int, Int>>
+        var tries = 0
+        while (true) {
+            setScale(k)
+            sizes = measureCols()
+            val (needW, needH) = need(sizes, c)
+            val over = maxOf(
+                if (wFree) 0f else needW.toFloat() / availW,
+                if (hFree) 0f else needH.toFloat() / availH
+            )
+            if (over <= 1f || ++tries > 4) break
+            k *= 0.98f / over
+        }
+        gridCols = c
+        colW = IntArray(c)
+        rowH = IntArray(bestRows)
+        sizes.forEachIndexed { i, (w, h) ->
+            colW[i % c] = maxOf(colW[i % c], w)
+            rowH[i / c] = maxOf(rowH[i / c], h)
+        }
+        val (needW, needH) = need(sizes, c)
+        setMeasuredDimension(
+            if (wFree) needW + paddingLeft + paddingRight + 2 * dp(SIDE_INDENT_DP) else wSize,
+            if (hFree) needH + paddingTop + paddingBottom + 2 * dp(V_INDENT_DP) else hSize
+        )
     }
 
-    private fun besideNeed(): Int = metricViews.sumOf { besideWidth(it) } +
-        (metricViews.size - 1).coerceAtLeast(0) * dp(MIN_COL_GAP_DP)
+    /** Колонки метрик по содержимому: (ширина, высота). */
+    private fun measureCols(): List<Pair<Int, Int>> {
+        val spec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        return metricViews.map {
+            it.col.measure(spec, spec)
+            it.col.measuredWidth to it.col.measuredHeight
+        }
+    }
+
+    /** Нужные ширина и высота сетки в [c] колонок с минимальными промежутками. */
+    private fun need(sizes: List<Pair<Int, Int>>, c: Int): Pair<Int, Int> {
+        val rows = (sizes.size + c - 1) / c
+        val cw = IntArray(c)
+        val rh = IntArray(rows)
+        sizes.forEachIndexed { i, (w, h) ->
+            cw[i % c] = maxOf(cw[i % c], w)
+            rh[i / c] = maxOf(rh[i / c], h)
+        }
+        return (cw.sum() + (c - 1) * dp(MIN_COL_GAP_DP)) to (rh.sum() + (rows - 1) * dp(MIN_ROW_GAP_DP))
+    }
+
+    /**
+     * Свободное место — поровну между колонками (крайние — у краёв с отступом,
+     * одна колонка — по центру) и между строками, сверху и снизу.
+     */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val c = gridCols
+        val rows = rowH.size
+        if (c == 0 || rows == 0) return
+        val left = paddingLeft + dp(SIDE_INDENT_DP)
+        val top = paddingTop + dp(V_INDENT_DP)
+        val availW = width - left - paddingRight - dp(SIDE_INDENT_DP)
+        val availH = height - top - paddingBottom - dp(V_INDENT_DP)
+        val freeW = (availW - colW.sum()).coerceAtLeast(0)
+        val gapX = if (c > 1) freeW / (c - 1) else 0
+        val gapY = (availH - rowH.sum()).coerceAtLeast(0) / (rows + 1)
+        val xs = IntArray(c)
+        var x = left + if (c > 1) 0 else freeW / 2
+        for (j in 0 until c) {
+            xs[j] = x
+            x += colW[j] + gapX
+        }
+        var y = top + gapY
+        for (row in 0 until rows) {
+            for (j in 0 until c) {
+                val v = metricViews.getOrNull(row * c + j)?.col ?: break
+                v.layout(xs[j], y, xs[j] + v.measuredWidth, y + v.measuredHeight)
+            }
+            y += rowH[row] + gapY
+        }
+    }
 
     private var textScale = 0f
 
-    /** Масштаб шрифтов значений, единиц и подписей (1 — обычный). */
-    private fun setTextScale(k: Float) {
+    /** Масштаб шрифтов, иконок и отступа иконки (1 — обычный). */
+    private fun setScale(k: Float) {
         if (k == textScale) return
         textScale = k
         for (m in metricViews) {
             m.value.setTextSize(TypedValue.COMPLEX_UNIT_SP, VALUE_SP * k)
             m.unit.setTextSize(TypedValue.COMPLEX_UNIT_SP, UNIT_SP * k)
             m.sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, SUB_SP * k)
+            val lp = m.icon.layoutParams as LinearLayout.LayoutParams
+            lp.width = (dp(m.iconDp) * k).toInt()
+            lp.height = lp.width
+            lp.rightMargin = if (iconBeside) (dp(ICON_GAP_DP) * k).toInt() else 0
+            m.icon.layoutParams = lp
         }
     }
 
@@ -428,6 +528,8 @@ class CarWidgetView(
         instValue.text = inst?.let { "%.1f".format(locale, it.coerceAtMost(INST_MAX)) } ?: "—"
         instUnit.text = if (inst != null) "л" else ""
         instSub.text = context.getString(R.string.car_inst_sub)
+        // Масло DCT и сцепления — ELM, блок КПП 7E1 (на эмуляторе нет).
+        renderGearbox(d?.gearboxTempC, ElmHub.clutchC())
         // Забортная температура переехала в виджет «Часы».
     }
 
@@ -460,13 +562,51 @@ class CarWidgetView(
         tireIcon.setState(tp, minBar, theme.success, theme.secondaryText)
     }
 
+    /**
+     * «КПП»: масло DCT, цвет как у цифр приборки «M» (холодное синее, с 95 °C
+     * жёлтое, с 105 °C — максимум — красное). «Сцепления»: крупно — горячее
+     * из двух, в подписи оба; порогов для сцеплений не знаем — без предупреждающих цветов.
+     */
+    private fun renderGearbox(oil: Float?, clutch: Pair<Float?, Float?>) {
+        if (oil != null) {
+            dctValue.text = "%.0f".format(locale, oil)
+            dctUnit.text = "°"
+            dctIcon.setColorFilter(when {
+                oil < 20f -> TEMP_BLUE
+                oil >= 105f -> FUEL_RED
+                oil >= 95f -> FUEL_YELLOW
+                else -> theme.success
+            })
+        } else {
+            dctValue.text = "—"
+            dctUnit.text = ""
+            dctIcon.setColorFilter(theme.secondaryText)
+        }
+        dctSub.text = context.getString(R.string.car_dct_sub)
+        val (c1, c2) = clutch
+        val hot = listOfNotNull(c1, c2).maxOrNull()
+        if (hot != null) {
+            clutchValue.text = "%.0f".format(locale, hot)
+            clutchUnit.text = "°"
+            clutchIcon.setColorFilter(theme.success)
+            fun f(v: Float?) = v?.let { "%.0f°".format(locale, it) } ?: "—"
+            clutchSub.text = "1: ${f(c1)} · 2: ${f(c2)}"
+        } else {
+            clutchValue.text = "—"
+            clutchUnit.text = ""
+            clutchIcon.setColorFilter(theme.secondaryText)
+            clutchSub.text = context.getString(R.string.car_clutch_sub)
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         CarHub.init(context)
         CarHub.addListener(hubListener)
         CarHub.ensurePolling()
         // Давление в шинах — запасной источник OBD (если машина не отдаёт TPMS).
-        if (orderedItems().contains("tires")) ElmHub.start(context)
+        // Масло DCT и сцепления — только OBD.
+        if (orderedItems().any { it == "tires" || it == "dct" || it == "clutch" }) ElmHub.start(context)
     }
 
     override fun onDetachedFromWindow() {
@@ -476,7 +616,7 @@ class CarWidgetView(
 
     companion object {
         /** Ключи метрик в настройке "items" (порядок — порядок отображения). */
-        val ITEM_KEYS = listOf("fuel", "batt", "eng", "range", "tires", "inst")
+        val ITEM_KEYS = listOf("fuel", "batt", "eng", "range", "tires", "inst", "dct", "clutch")
 
         /**
          * Видимые метрики: сохранённый список плюс те, что добавлены после
@@ -504,11 +644,11 @@ class CarWidgetView(
         /** Имя опции с версией списка метрик (новые метрики добавляются к старому списку). */
         const val OPT_ITEMS_VER = "items_ver"
 
-        /** Текущая версия списка метрик; 2 — «Колёса», 3 — «Мгновенный расход». */
-        const val ITEMS_VER = "3"
+        /** Текущая версия списка метрик; 2 — «Колёса», 3 — «Мгновенный расход», 4 — КПП и сцепления. */
+        const val ITEMS_VER = "4"
 
         /** Метрики по версии, в которой они добавлены. */
-        private val NEW_KEYS = mapOf("2" to listOf("tires"), "3" to listOf("inst"))
+        private val NEW_KEYS = mapOf("2" to listOf("tires"), "3" to listOf("inst"), "4" to listOf("dct", "clutch"))
 
         /** Больше не показываем (в разгон с места — сотни л/100). */
         private const val INST_MAX = 99.9f
@@ -525,13 +665,24 @@ class CarWidgetView(
         /** Дополнительный отступ крайних метрик от краёв карточки. */
         private const val SIDE_INDENT_DP = 12
 
-        /** Минимальный промежуток между метриками, при котором иконки ещё сбоку. */
-        private const val MIN_COL_GAP_DP = 12
+        /** Минимальные промежутки между колонками и строками сетки. */
+        private const val MIN_COL_GAP_DP = 16
+        private const val MIN_ROW_GAP_DP = 8
 
-        /** Шрифты метрик, sp, и до скольких их можно ужать, прежде чем ставить иконки сверху. */
+        /** Отступ сетки от верха и низа карточки. */
+        private const val V_INDENT_DP = 4
+
+        /** Крупнее этого метрики не растут, как бы ни была велика плитка. */
+        private const val MAX_SCALE = 2f
+
+        /** Новый вариант раскладки лучше, только если крупнее на 4 %. */
+        private const val TIE = 1.04f
+
+        private const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+
+        /** Шрифты метрик при масштабе 1, sp. */
         private const val VALUE_SP = 44f
         private const val UNIT_SP = 18f
         private const val SUB_SP = 16f
-        private const val MIN_TEXT_SCALE = 0.7f
     }
 }

@@ -274,6 +274,10 @@
     <string name="car_item_tires">Колёса</string>
     <string name="car_item_inst">Мгновенный расход</string>
     <string name="car_inst_sub">мгновенный</string>
+    <string name="car_item_dct">Масло КПП (DCT)</string>
+    <string name="car_item_clutch">Сцепления КПП</string>
+    <string name="car_dct_sub">масло КПП</string>
+    <string name="car_clutch_sub">сцепления</string>
     <string name="music_bluetooth">BLUETOOTH</string>
     <string name="music_yandex">ЯНДЕКС МУЗЫКА</string>
     <string name="widget_radio">Радио</string>

@@ -201,9 +201,23 @@ object ElmHub {
         parse = { ObdParser.coolant(it)?.toDouble() }, intervalMs = GEARBOX_INTERVAL_MS, can11Only = true,
     )
 
-    private fun parseGearbox(reply: String): Double? {
-        val b = ObdParser.scanResponse(ObdParser.joinFrames(reply), "62" + GEARBOX_CMD.substring(2))
-            ?.drop(GEARBOX_CMD.length / 2) ?: return null
+    /**
+     * Сцепления DCT 1 и 2: 7E1 220A7B / 220A7C, та же формула, что у масла
+     * (на ГУ 2026-12-12: 32 / 32,5 °C). Для виджета «Автомобиль».
+     */
+    private val CLUTCH_POLLS = listOf(CLUTCH1_ID to "220A7B", CLUTCH2_ID to "220A7C").map { (id, cmd) ->
+        Poll(
+            id, cmd, GEARBOX_HEADER, GEARBOX_RX, GEARBOX_STALE_MS, slow = false,
+            parse = { parseS16Half(cmd, it) }, intervalMs = GEARBOX_INTERVAL_MS, can11Only = true,
+        )
+    }
+
+    private fun parseGearbox(reply: String): Double? = parseS16Half(GEARBOX_CMD, reply)
+
+    /** Ответ 62 + DID: AB со знаком / 2, °C. */
+    private fun parseS16Half(cmd: String, reply: String): Double? {
+        val b = ObdParser.scanResponse(ObdParser.joinFrames(reply), "62" + cmd.substring(2))
+            ?.drop(cmd.length / 2) ?: return null
         if (b.size < 2) return null
         val raw = ((b[0] shl 8) or b[1]).let { if (it >= 0x8000) it - 0x10000 else it }
         return (raw / 2.0).takeIf { it in -50.0..200.0 }
@@ -246,7 +260,7 @@ object ElmHub {
                 Poll(it.id, it.cmd, BROADCAST_HEADER, null, it.staleMs, it.slow, it.parse) else it
         }
         return polls + extra + (if (hasGearbox) emptyList() else listOf(GEARBOX_POLL)) +
-            GEARBOX_COOLANT_POLL + IGNITION_POLLS
+            GEARBOX_COOLANT_POLL + CLUTCH_POLLS + IGNITION_POLLS
     }
 
     private class Value(val v: Double, val at: Long, val staleMs: Long)
@@ -265,6 +279,11 @@ object ElmHub {
 
     /** Температура масла коробки DCT по ELM (220A7D), °C, или null. */
     fun gearboxC(now: Long = SystemClock.uptimeMillis()): Float? = readings(now)[GEARBOX_ID]?.toFloat()
+
+    /** Сцепления DCT 1 и 2 (7E1 220A7B / 220A7C), °C, или null. */
+    fun clutchC(now: Long = SystemClock.uptimeMillis()): Pair<Float?, Float?> = readings(now).let {
+        it[CLUTCH1_ID]?.toFloat() to it[CLUTCH2_ID]?.toFloat()
+    }
 
     /** ОЖ по данным блока КПП (7E1 0105), °C, или null. */
     fun gearboxCoolantC(now: Long = SystemClock.uptimeMillis()): Float? =
@@ -471,7 +490,7 @@ object ElmHub {
                     command(input, output, "ATH0")
                     val gen = profileGen
                     val prof = profile
-                    val polls = prof?.let(::profilePolls) ?: (BUILTIN + GEARBOX_POLL + GEARBOX_COOLANT_POLL + IGNITION_POLLS)
+                    val polls = prof?.let(::profilePolls) ?: (BUILTIN + GEARBOX_POLL + GEARBOX_COOLANT_POLL + CLUTCH_POLLS + IGNITION_POLLS)
                     IgnitionMonitor.onSession()
                     /** Когда величина с [Poll.intervalMs] спрашивалась в последний раз. */
                     val askedAt = HashMap<String, Long>()
@@ -836,6 +855,8 @@ object ElmHub {
     private const val GEARBOX_ID = "gearbox"
     private const val GEARBOX_CMD = "220A7D"
     private const val GEARBOX_COOLANT_ID = "gearbox_coolant"
+    private const val CLUTCH1_ID = "clutch1"
+    private const val CLUTCH2_ID = "clutch2"
     private const val GEARBOX_HEADER = "7E1"
     private const val GEARBOX_RX = "7E9"
     private const val GEARBOX_INTERVAL_MS = 10_000L
