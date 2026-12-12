@@ -61,6 +61,9 @@
     <string name="bg_gradient">Градиентный</string>
     <string name="bg_transparent">Прозрачный</string>
     <string name="cc_items_title">Кнопки</string>
+    <string name="cc_start_title">Включать при старте</string>
+    <string name="cc_start_keep">—</string>
+    <string name="cc_start_hint">Выбранное включается, когда двигатель запущен: при запуске приложения и при каждом следующем запуске двигателя. «—» — не трогать. Настройка общая для всех виджетов климата.</string>
     <string name="cc_temp_driver">Температура водителя</string>
     <string name="cc_temp_pass">Температура пассажира</string>
     <string name="cc_fan">Вентилятор</string>

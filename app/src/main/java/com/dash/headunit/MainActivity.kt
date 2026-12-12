@@ -138,6 +138,8 @@ class MainActivity : AppCompatActivity() {
         // Координаты навигатора: внешний GPS / опережение (по настройке; старую подмену снимает).
         com.dash.headunit.location.GpsInject.init(this)
         if (AppSettings.radioOnStart(this)) com.dash.headunit.radio.RadioHub.startOnLaunch(this)
+        // Подогревы/уставки «при старте» (настройки «Управления климатом»).
+        com.dash.headunit.car.ClimateStart.init(this)
         // Обновления: после старта (сеть ГУ поднимается не сразу), не чаще раза в сутки.
         window.decorView.postDelayed({ if (!isFinishing) UpdateUi(this).checkAuto() }, 30_000L)
 
@@ -2279,7 +2281,9 @@ class MainActivity : AppCompatActivity() {
                 themes.indexOf(themeSel).coerceAtLeast(0)
             ) { themeSel = themes[it] }
         }
+        val saveStart = climateStartSection(list)
         showWidgetSettings(WidgetType.CLIMATE_CONTROL, list, 1400) {
+            saveStart()
             settingsStore.setOption(widgetId, ClimateControlView.OPT_THEME, themeSel)
             saveTile()
             settingsStore.setOption(
@@ -2289,6 +2293,46 @@ class MainActivity : AppCompatActivity() {
                 widgetId, ClimateControlView.OPT_ITEMS,
                 order.filter { it in checked }.joinToString(",") { it.key }
             )
+        }
+    }
+
+    /**
+     * Секция «Включать при старте» ([com.dash.headunit.car.ClimateStart]):
+     * уставки (не менять / °C), обогрев лобового, уровни сидений. Настройка
+     * общая для приложения; возвращает «сохранить».
+     */
+    private fun climateStartSection(list: SettingsList): () -> Unit {
+        val values = com.dash.headunit.car.ClimateStart.ITEMS
+            .associateWith { AppSettings.climateStart(this, it.key) }.toMutableMap()
+        list.column().section(getString(R.string.cc_start_title))
+        // Уставки: индекс 0 — «не менять», дальше °C по шагу текущей шкалы.
+        val half = com.dash.headunit.car.ClimateHub.halfStep
+        val temps = if (half) (36..64).toList() else (32..60 step 2).toList() // °C × 2
+        fun tempLabel(i: Int) = if (i == 0) getString(R.string.cc_start_keep)
+            else (temps[i - 1] / 2f).let { if (it % 1f == 0f) "${it.toInt()}°" else "%.1f°".format(it) }
+        for (item in listOf(ClimateControlView.Item.TEMP_DRIVER, ClimateControlView.Item.TEMP_PASS)) {
+            val saved = values[item] ?: 0
+            val idx = if (saved == 0) 0 else temps.indexOfFirst { it >= saved }.let { if (it < 0) temps.size else it + 1 }
+            list.stepper(R.drawable.ic_thermo, getString(item.labelRes), null, idx, 0..temps.size, ::tempLabel) {
+                values[item] = if (it == 0) 0 else temps[it - 1]
+            }
+        }
+        list.switch(
+            R.drawable.ic_windshield_heat, getString(ClimateControlView.Item.WINDSHIELD_HEAT.labelRes), null,
+            (values[ClimateControlView.Item.WINDSHIELD_HEAT] ?: 0) != 0
+        ) { values[ClimateControlView.Item.WINDSHIELD_HEAT] = if (it) 1 else 0 }
+        val steps = AppSettings.seatHeatLevels(this)
+        val levels = listOf(getString(R.string.cc_start_keep)) + (1..steps).map { it.toString() }
+        for (item in listOf(ClimateControlView.Item.SEAT_DRIVER, ClimateControlView.Item.SEAT_PASS, ClimateControlView.Item.SEAT_REAR_LEFT, ClimateControlView.Item.SEAT_REAR_RIGHT)) {
+            list.segmented(
+                R.drawable.ic_seat_heat, getString(item.labelRes), null, levels,
+                (values[item] ?: 0).coerceIn(0, steps)
+            ) { values[item] = it }
+        }
+        list.hint(getString(R.string.cc_start_hint))
+        return {
+            values.forEach { (item, v) -> AppSettings.setClimateStart(this, item.key, v) }
+            com.dash.headunit.car.ClimateStart.init(this)
         }
     }
 

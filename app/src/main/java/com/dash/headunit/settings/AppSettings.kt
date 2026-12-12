@@ -122,6 +122,19 @@ object AppSettings {
         prefs(context).edit().putBoolean(KEY_RADIO_ON_START, enabled).apply()
     }
 
+    /**
+     * «Климат при старте» ([com.dash.headunit.car.ClimateStart]): значение по
+     * ключу кнопки ([com.dash.headunit.widgets.ClimateControlView.Item.key]),
+     * 0 — не трогать. Сиденья — уровень 1..3, обогрев лобового — 1,
+     * уставки — °C × 2 (шаг 0,5°).
+     */
+    fun climateStart(context: Context, key: String): Int =
+        prefs(context).getInt(KEY_CLIMATE_START + key, 0)
+
+    fun setClimateStart(context: Context, key: String, value: Int) {
+        prefs(context).edit().putInt(KEY_CLIMATE_START + key, value).apply()
+    }
+
     /** Адреса Bluetooth-устройств, которые подключать автоматически ([com.dash.headunit.bt.BtAutoConnect]). */
     fun btAutoConnect(context: Context): Set<String> =
         prefs(context).getStringSet(KEY_BT_AUTO_CONNECT, null)?.toSet() ?: emptySet()
@@ -332,6 +345,7 @@ object AppSettings {
     private const val KEY_JOURNAL_KEEP_DAYS = "journal_keep_days"
     private const val KEY_SHADE_RESUME = "shade_resume"
     private const val KEY_RADIO_ON_START = "radio_on_start"
+    private const val KEY_CLIMATE_START = "climate_start_"
     private const val KEY_BT_AUTO_CONNECT = "bt_auto_connect"
     private const val KEY_ETM_COOLANT = "etm_coolant"
     private const val KEY_TIRE_MIN = "tire_pressure_min"
