@@ -24,7 +24,7 @@ import com.dash.headunit.R
  *    (концы закруглены): левая — масло КПП −20–140 °C, правая — ОЖ двигателя
  *    40–130 °C. Обе растут снизу вверх, к разделу: холодные синие зоны внизу,
  *    красные зоны перегрева сходятся наверху;
- *  - по красной стрелке от центра на каждую половину;
+ *  - по толстой красной стрелке на каждую половину — только на белом кольце;
  *  - в разрыве снизу — цифрами: слева значок коробки и °C, справа двигателя;
  *  - в разрыве снизу загораются штатные лампы (стояночный, AUTO HOLD).
  *
@@ -165,9 +165,9 @@ class MTempGauge(private val view: View) {
         value(c, cx - READ_DX * s, cy, s, gearboxIcon, gearboxC, gearboxColor(gearboxC))
         value(c, cx + READ_DX * s, cy, s, engineIcon, engineC, engineColor)
 
-        // По красной стрелке на половину: от центра через кольцо.
+        // По красной стрелке на половину — только на белом кольце.
         stroke.color = red
-        stroke.strokeCap = Paint.Cap.ROUND
+        stroke.strokeCap = Paint.Cap.BUTT
         if (gearboxC != null) {
             val a = gbAngle(gearboxC.coerceIn(GB_MIN.toFloat(), GB_MAX.toFloat()))
             needle(c, cx, cy, a, ri, ro, s)
@@ -176,21 +176,12 @@ class MTempGauge(private val view: View) {
             val a = engAngle(engineC.coerceIn(ENG_MIN.toFloat(), ENG_MAX.toFloat()))
             needle(c, cx, cy, a, ri, ro, s)
         }
-        // Колпачок оси.
-        fill.color = Color.rgb(0x2A, 0x2D, 0x33)
-        c.drawCircle(cx, cy, 9f * s, fill)
-        stroke.color = Color.rgb(0x5A, 0x5E, 0x66)
-        stroke.strokeWidth = 1.5f * s
-        c.drawCircle(cx, cy, 9f * s, stroke)
-        stroke.strokeCap = Paint.Cap.BUTT
     }
 
-    /** Стрелка: тонкая по тёмному от оси, толще на кольце. Цвет — [stroke]. */
+    /** Стрелка — толстая полоса поперёк белого кольца, внутрь не выходит. Цвет — [stroke]. */
     private fun needle(c: Canvas, cx: Float, cy: Float, a: Float, ri: Float, ro: Float, s: Float) {
-        stroke.strokeWidth = 3f * s
-        line(c, cx, cy, a, 0f, ri)
-        stroke.strokeWidth = 5f * s
-        line(c, cx, cy, a, ri - 2f * s, ro - 3f * s)
+        stroke.strokeWidth = 8f * s
+        line(c, cx, cy, a, ri + 1f * s, ro - 2f * s)
     }
 
     private fun value(c: Canvas, x: Float, cy: Float, s: Float, icon: Drawable?, v: Float?, color: Int) {
