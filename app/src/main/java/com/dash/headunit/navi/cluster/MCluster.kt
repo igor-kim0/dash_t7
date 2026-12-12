@@ -128,7 +128,7 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
         canvas.drawText(hm, cx, CLOCK_Y * s, text)
         val odo = ClusterPps.trip()?.odometerKm ?: CarHub.data?.odoKm?.toLong()
         text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        text.textSize = 24f * s
+        text.textSize = 29f * s
         text.color = grey
         canvas.drawText(odo?.let { "%,d км".format(java.util.Locale("ru"), it) } ?: "-- км", cx, ODO_Y * s, text)
 
@@ -599,7 +599,7 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
         const val NEEDLE_HALF_W = 4.5f
         /** Часы в разрыве шкалы и рамки экрана, базовая линия y; под ними одометр. */
         const val CLOCK_Y = 668f
-        const val ODO_Y = 704f
+        const val ODO_Y = 708f
         /** Разрыв рамки центрального экрана снизу, градусы (как у кольца шкалы). */
         const val SCREEN_GAP = 60f
         /** Нижний блок экрана: линия-разделитель, значения, подписи (от центра). */
