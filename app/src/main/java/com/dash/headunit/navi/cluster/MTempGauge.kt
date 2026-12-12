@@ -25,7 +25,7 @@ import com.dash.headunit.R
  *    40–130 °C. Обе растут снизу вверх, к разделу: холодные синие зоны внизу,
  *    красные зоны перегрева сходятся наверху;
  *  - по толстой красной стрелке на каждую половину — только на белом кольце;
- *  - в разрыве снизу — цифрами: слева значок коробки и °C, справа двигателя;
+ *  - в центре, на тёмном — цифрами: слева значок коробки и °C, справа двигателя;
  *  - в разрыве снизу загораются штатные лампы (стояночный, AUTO HOLD).
  *
  * Ночью кольцо тёмное, риски и цифры светлые — как у спидометра.
@@ -163,7 +163,7 @@ class MTempGauge(private val view: View) {
         val ro = R_RING_OUT * s
         val ri = R_RING_IN * s
 
-        // Цифрами — в разрыве снизу: КПП слева, двигатель справа (как половины шкалы).
+        // Цифрами — в центре прибора: КПП слева, двигатель справа (как половины шкалы).
         value(c, cx - READ_DX * s, cy, s, gearboxIcon, gearboxC, gearboxColor(gearboxC))
         value(c, cx + READ_DX * s, cy, s, engineIcon, engineC, engineColor)
 
@@ -195,7 +195,7 @@ class MTempGauge(private val view: View) {
             it.draw(c)
         }
         text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        text.textSize = 30f * s
+        text.textSize = READ_TEXT * s
         text.color = if (v == null) grey else color
         c.drawText(v?.let { "${Math.round(it)}°" } ?: "--", x, cy + READ_VALUE_Y * s, text)
     }
@@ -310,10 +310,11 @@ class MTempGauge(private val view: View) {
         const val GB_MAX = 140
         const val GB_COLD = 20
         const val GB_HOT = 110
-        /** Цифры в разрыве снизу: смещение колонок, значок и значение (от центра вниз). */
-        const val READ_DX = 50f
-        const val READ_ICON = 26f
-        const val READ_ICON_Y = 58f
-        const val READ_VALUE_Y = 114f
+        /** Цифры в центре прибора: смещение колонок, значок (верх) и строка значения, от центра; размер цифр. */
+        const val READ_DX = 52f
+        const val READ_ICON = 30f
+        const val READ_ICON_Y = -44f
+        const val READ_VALUE_Y = 28f
+        const val READ_TEXT = 38f
     }
 }
