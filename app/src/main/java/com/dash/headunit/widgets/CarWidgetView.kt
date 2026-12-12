@@ -128,7 +128,8 @@ internal fun rangeColor(km: Int, green: Int): Int = when {
  * Данные — из общего [CarHub] (Desay SV binder → VHAL, опрос каждые 5 с);
  * давление в шинах — с машины (Desay 4,10 / приборка a005), запасной —
  * OBD-профиль с TPMS ([ElmHub]).
- * Отсутствующие значения рисуются как "—".
+ * Отсутствующие значения рисуются как "—"; метрики только из OBD (масло КПП,
+ * сцепления) без данных (нет адаптера / блок не отвечает) не показываются.
  */
 class CarWidgetView(
     context: Context,
@@ -178,6 +179,12 @@ class CarWidgetView(
 
     // Объявлены до init: заполняются в metric().
     private val metricViews = mutableListOf<MetricViews>()
+
+    /** Колонки метрик по ключу — чтобы прятать OBD-метрики без данных. */
+    private val colByKey = mutableMapOf<String, View>()
+
+    /** Видимые метрики (OBD-метрики без данных — GONE), по порядку. */
+    private val shown get() = metricViews.filter { it.col.visibility != View.GONE }
     private var iconBeside = true
 
     init {
@@ -192,6 +199,7 @@ class CarWidgetView(
                 "clutch" -> metric(clutchIcon, clutchValue, clutchUnit, clutchSub, unitTop = true)
                 else -> metric(fuelIcon, fuelValue, fuelUnit, fuelSub)
             }
+            colByKey[key] = col
             addView(col)
         }
         setOnClickListener { CarHub.refresh() }
@@ -300,7 +308,7 @@ class CarWidgetView(
         val hFree = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED
         val availW = (wSize - paddingLeft - paddingRight - 2 * dp(SIDE_INDENT_DP)).coerceAtLeast(1)
         val availH = (hSize - paddingTop - paddingBottom - 2 * dp(V_INDENT_DP)).coerceAtLeast(1)
-        val n = metricViews.size
+        val n = shown.size
         if (n == 0) {
             setMeasuredDimension(wSize, hSize)
             return
@@ -363,7 +371,7 @@ class CarWidgetView(
     /** Колонки метрик по содержимому: (ширина, высота). */
     private fun measureCols(): List<Pair<Int, Int>> {
         val spec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        return metricViews.map {
+        return shown.map {
             it.col.measure(spec, spec)
             it.col.measuredWidth to it.col.measuredHeight
         }
@@ -402,10 +410,11 @@ class CarWidgetView(
             xs[j] = x
             x += colW[j] + gapX
         }
+        val visible = shown
         var y = top + gapY
         for (row in 0 until rows) {
             for (j in 0 until c) {
-                val v = metricViews.getOrNull(row * c + j)?.col ?: break
+                val v = visible.getOrNull(row * c + j)?.col ?: break
                 v.layout(xs[j], y, xs[j] + v.measuredWidth, y + v.measuredHeight)
             }
             y += rowH[row] + gapY
@@ -568,6 +577,9 @@ class CarWidgetView(
      * из двух, в подписи оба; порогов для сцеплений не знаем — без предупреждающих цветов.
      */
     private fun renderGearbox(oil: Float?, clutch: Pair<Float?, Float?>) {
+        // Только OBD: адаптера нет или блок КПП не отвечает — метрику не показываем.
+        showIf("dct", oil != null)
+        showIf("clutch", clutch.first != null || clutch.second != null)
         if (oil != null) {
             dctValue.text = "%.0f".format(locale, oil)
             dctUnit.text = "°"
@@ -597,6 +609,13 @@ class CarWidgetView(
             clutchIcon.setColorFilter(theme.secondaryText)
             clutchSub.text = context.getString(R.string.car_clutch_sub)
         }
+    }
+
+    /** Показать / спрятать метрику [key] (сетка перестроится сама). */
+    private fun showIf(key: String, show: Boolean) {
+        val v = colByKey[key] ?: return
+        val vis = if (show) View.VISIBLE else View.GONE
+        if (v.visibility != vis) v.visibility = vis
     }
 
     override fun onAttachedToWindow() {
