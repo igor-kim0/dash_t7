@@ -120,7 +120,7 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
 
         // Часы — в разрыве шкалы и рамки экрана снизу, под ними одометр.
         text.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        text.textSize = 50f * s
+        text.textSize = 58f * s
         text.color = white
         val now = java.util.Calendar.getInstance()
         val hm = String.format(java.util.Locale.ROOT, "%d:%02d",
@@ -598,7 +598,7 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
         const val R_SCREEN = 248f
         const val NEEDLE_HALF_W = 4.5f
         /** Часы в разрыве шкалы и рамки экрана, базовая линия y; под ними одометр. */
-        const val CLOCK_Y = 664f
+        const val CLOCK_Y = 668f
         const val ODO_Y = 704f
         /** Разрыв рамки центрального экрана снизу, градусы (как у кольца шкалы). */
         const val SCREEN_GAP = 60f
