@@ -21,7 +21,7 @@ import com.dash.headunit.R
  *
  *  - тёмный колодец с металлической кромкой, как у спидометра;
  *  - белое кольцо, разомкнутое снизу и разделённое сверху на две дуги
- *    (концы закруглены): левая — масло КПП −20–140 °C, правая — ОЖ двигателя
+ *    (концы закруглены): левая — масло КПП 0–140 °C, правая — ОЖ двигателя
  *    40–130 °C. Обе растут снизу вверх, к разделу: холодные синие зоны внизу,
  *    красные зоны перегрева сходятся наверху;
  *  - по толстой красной стрелке на каждую половину — только на белом кольце;
@@ -38,6 +38,7 @@ class MTempGauge(private val view: View) {
     private val red = Color.rgb(0xE8, 0x1C, 0x24)
     private val coldBlue = Color.rgb(0x1E, 0x6F, 0xD9)
     private val hotRed = Color.rgb(0xD3, 0x2F, 0x2F)
+    private val okGreen = Color.rgb(0x2E, 0xA0, 0x4A)
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -111,6 +112,7 @@ class MTempGauge(private val view: View) {
         // Цветные дуги по краю кольца: холодный и перегрев.
         val band = ro - 4f * s
         arc(c, cx, cy, band, 5f * s, engAngle(ENG_MIN), engAngle(ENG_COLD), coldBlue)
+        arc(c, cx, cy, band, 5f * s, engAngle(ENG_OK_FROM), engAngle(ENG_OK_TO), okGreen)
         arc(c, cx, cy, band, 5f * s, engAngle(ENG_HOT), engAngle(ENG_MAX), hotRed)
         arc(c, cx, cy, band, 5f * s, gbAngle(GB_MIN), gbAngle(GB_COLD), coldBlue)
         arc(c, cx, cy, band, 5f * s, gbAngle(GB_HOT), gbAngle(GB_MAX), hotRed)
@@ -130,22 +132,22 @@ class MTempGauge(private val view: View) {
             tick(c, cx, cy, engAngle(t), r0, k, s)
             t += 5
         }
-        // КПП: 40 — длинные, 20 — средние, 10 — короткие.
+        // КПП: 20 — длинные, 10 — средние, 5 — короткие.
         t = GB_MIN
         while (t <= GB_MAX) {
             val k = when {
-                (t - GB_MIN) % 40 == 0 -> 0
-                (t - GB_MIN) % 20 == 0 -> 1
+                (t - GB_MIN) % 20 == 0 -> 0
+                (t - GB_MIN) % 10 == 0 -> 1
                 else -> 2
             }
             tick(c, cx, cy, gbAngle(t), r0, k, s)
-            t += 10
+            t += 5
         }
         text.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         text.color = if (night) Color.rgb(0xCC, 0xD0, 0xD5) else Color.rgb(0x10, 0x11, 0x13)
         text.textSize = 20f * s
         for (n in ENG_MIN..ENG_MAX step 20) label(c, cx, cy, engAngle(n), ro - 19f * s, n.toString())
-        for (n in GB_MIN..GB_MAX step 40) label(c, cx, cy, gbAngle(n), ro - 19f * s, n.toString())
+        for (n in GB_MIN..GB_MAX step 20) label(c, cx, cy, gbAngle(n), ro - 19f * s, n.toString())
     }
 
     private fun tick(c: Canvas, cx: Float, cy: Float, deg: Float, r0: Float, k: Int, s: Float) {
@@ -301,7 +303,10 @@ class MTempGauge(private val view: View) {
         const val ENG_MAX = 130
         const val ENG_COLD = 60
         const val ENG_HOT = 110
-        const val GB_MIN = -20
+        /** Рабочая зона ОЖ — зелёная дуга. */
+        const val ENG_OK_FROM = 84
+        const val ENG_OK_TO = 105
+        const val GB_MIN = 0
         const val GB_MAX = 140
         const val GB_COLD = 20
         const val GB_HOT = 110
