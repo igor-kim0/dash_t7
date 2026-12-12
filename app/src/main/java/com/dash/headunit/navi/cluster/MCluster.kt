@@ -118,14 +118,19 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
         drawScreen(canvas, cx, cy, s, target?.let { Math.round(it) })
         if (rpm != null) drawRpmMarker(canvas, cx, cy, s, rpm)
 
-        // Часы — в разрыве шкалы снизу.
+        // Часы — в разрыве шкалы и рамки экрана снизу, под ними одометр.
         text.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        text.textSize = 56f * s
+        text.textSize = 50f * s
         text.color = white
         val now = java.util.Calendar.getInstance()
         val hm = String.format(java.util.Locale.ROOT, "%d:%02d",
             now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE))
         canvas.drawText(hm, cx, CLOCK_Y * s, text)
+        val odo = ClusterPps.trip()?.odometerKm ?: CarHub.data?.odoKm?.toLong()
+        text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        text.textSize = 24f * s
+        text.color = grey
+        canvas.drawText(odo?.let { "%,d км".format(java.util.Locale("ru"), it) } ?: "-- км", cx, ODO_Y * s, text)
 
         // Слева и справа — блоки как у «Тест» (знак ограничения — в карточке навигации).
         if (!m1) sides.drawSides(canvas, g, cx, cy, R_WELL * s, s, TRIP_GAP, leftBottom = false)
@@ -305,10 +310,15 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
             val tr = ro - (if (major) 25f else 21f) * s - (Math.abs(cos) * hw + Math.abs(sin) * hh)
             c.drawText(n.toString(), cx + cos * tr, cy + sin * tr - (fm.ascent + fm.descent) / 2, text)
         }
-        // Центральный экран: чёрное стекло с тонкой тёмной рамкой.
+        // Центральный экран: чёрное стекло с тонкой тёмной рамкой; рамка
+        // разомкнута снизу (как кольцо шкалы) — в разрыве часы и одометр.
         val rs = R_SCREEN * s
-        fill.color = Color.rgb(0x1E, 0x20, 0x24)
-        c.drawCircle(cx, cy, rs + 7f * s, fill)
+        stroke.color = Color.rgb(0x1E, 0x20, 0x24)
+        stroke.strokeWidth = 7f * s
+        stroke.strokeCap = Paint.Cap.ROUND
+        oval.set(cx - rs - 3.5f * s, cy - rs - 3.5f * s, cx + rs + 3.5f * s, cy + rs + 3.5f * s)
+        c.drawArc(oval, 90f + SCREEN_GAP / 2, 360f - SCREEN_GAP, false, stroke)
+        stroke.strokeCap = Paint.Cap.BUTT
         fill.shader = RadialGradient(
             cx, cy - rs * 0.35f, rs * 1.2f,
             intArrayOf(Color.rgb(0x16, 0x1A, 0x22), Color.rgb(0x05, 0x06, 0x08)),
@@ -364,7 +374,16 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
             ).also { glowShader = it; glowKey = key }
         }
         fill.shader = sh
+        // Не под часами: в разрыве рамки экрана свечения нет.
+        c.save()
+        oval.set(cx - r, cy - r, cx + r, cy + r)
+        needlePath.reset()
+        needlePath.moveTo(cx, cy)
+        needlePath.arcTo(oval, 90f - SCREEN_GAP / 2, SCREEN_GAP)
+        needlePath.close()
+        c.clipOutPath(needlePath)
         c.drawCircle(cx, cy, r, fill)
+        c.restore()
         fill.shader = null
     }
 
@@ -578,8 +597,11 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
         const val R_RING_IN = 280f
         const val R_SCREEN = 248f
         const val NEEDLE_HALF_W = 4.5f
-        /** Часы в разрыве шкалы, базовая линия y. */
-        const val CLOCK_Y = 708f
+        /** Часы в разрыве шкалы и рамки экрана, базовая линия y; под ними одометр. */
+        const val CLOCK_Y = 664f
+        const val ODO_Y = 704f
+        /** Разрыв рамки центрального экрана снизу, градусы (как у кольца шкалы). */
+        const val SCREEN_GAP = 60f
         /** Нижний блок экрана: линия-разделитель, значения, подписи (от центра). */
         const val INFO_LINE = 94f
         const val INFO_VALUE = 142f
