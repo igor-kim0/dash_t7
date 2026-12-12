@@ -191,6 +191,16 @@ object ElmHub {
         parse = ::parseGearbox, intervalMs = GEARBOX_INTERVAL_MS, can11Only = true,
     )
 
+    /**
+     * ОЖ глазами КПП: 7E1 0105 (ответ 7E9), A − 40 — блок коробки отдаёт свою
+     * температуру ОЖ (на ГУ 2026-12-12: 39 °C при масле 25). Оранжевая стрелка
+     * на шкале КПП прибора температур «M». Тот же интервал, что у масла.
+     */
+    private val GEARBOX_COOLANT_POLL = Poll(
+        GEARBOX_COOLANT_ID, COOLANT_CMD, GEARBOX_HEADER, GEARBOX_RX, GEARBOX_STALE_MS, slow = false,
+        parse = { ObdParser.coolant(it)?.toDouble() }, intervalMs = GEARBOX_INTERVAL_MS, can11Only = true,
+    )
+
     private fun parseGearbox(reply: String): Double? {
         val b = ObdParser.scanResponse(ObdParser.joinFrames(reply), "62" + GEARBOX_CMD.substring(2))
             ?.drop(GEARBOX_CMD.length / 2) ?: return null
@@ -235,7 +245,8 @@ object ElmHub {
             if (it.id == COOLANT_ID && profile.params.any { p -> p.header != null })
                 Poll(it.id, it.cmd, BROADCAST_HEADER, null, it.staleMs, it.slow, it.parse) else it
         }
-        return polls + extra + (if (hasGearbox) emptyList() else listOf(GEARBOX_POLL)) + IGNITION_POLLS
+        return polls + extra + (if (hasGearbox) emptyList() else listOf(GEARBOX_POLL)) +
+            GEARBOX_COOLANT_POLL + IGNITION_POLLS
     }
 
     private class Value(val v: Double, val at: Long, val staleMs: Long)
@@ -254,6 +265,10 @@ object ElmHub {
 
     /** Температура масла коробки DCT по ELM (220A7D), °C, или null. */
     fun gearboxC(now: Long = SystemClock.uptimeMillis()): Float? = readings(now)[GEARBOX_ID]?.toFloat()
+
+    /** ОЖ по данным блока КПП (7E1 0105), °C, или null. */
+    fun gearboxCoolantC(now: Long = SystemClock.uptimeMillis()): Float? =
+        readings(now)[GEARBOX_COOLANT_ID]?.toFloat()
 
     /** Температура ОЖ по ELM (PID 0105), °C, или null. */
     fun coolantC(now: Long = SystemClock.uptimeMillis()): Float? = readings(now)[COOLANT_ID]?.toFloat()
@@ -456,7 +471,7 @@ object ElmHub {
                     command(input, output, "ATH0")
                     val gen = profileGen
                     val prof = profile
-                    val polls = prof?.let(::profilePolls) ?: (BUILTIN + GEARBOX_POLL + IGNITION_POLLS)
+                    val polls = prof?.let(::profilePolls) ?: (BUILTIN + GEARBOX_POLL + GEARBOX_COOLANT_POLL + IGNITION_POLLS)
                     IgnitionMonitor.onSession()
                     /** Когда величина с [Poll.intervalMs] спрашивалась в последний раз. */
                     val askedAt = HashMap<String, Long>()
@@ -820,6 +835,7 @@ object ElmHub {
     private const val COOLANT_ID = "coolant"
     private const val GEARBOX_ID = "gearbox"
     private const val GEARBOX_CMD = "220A7D"
+    private const val GEARBOX_COOLANT_ID = "gearbox_coolant"
     private const val GEARBOX_HEADER = "7E1"
     private const val GEARBOX_RX = "7E9"
     private const val GEARBOX_INTERVAL_MS = 10_000L

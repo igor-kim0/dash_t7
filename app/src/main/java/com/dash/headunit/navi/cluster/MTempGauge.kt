@@ -25,6 +25,7 @@ import com.dash.headunit.R
  *    0–120 °C, красная зона с 105 °C (поменяны местами 2026-12-12 по просьбе пользователя). Обе растут снизу вверх, к разделу: холодные синие зоны внизу,
  *    красные зоны перегрева сходятся наверху;
  *  - по толстой красной стрелке на каждую половину — только на белом кольце;
+ *    на шкале КПП ещё оранжевая — ОЖ по данным блока КПП (7E1 0105);
  *  - в центре, на тёмном — цифрами: слева значок двигателя и °C, справа коробки;
  *  - в разрыве снизу загораются штатные лампы (стояночный, AUTO HOLD).
  *
@@ -36,6 +37,7 @@ class MTempGauge(private val view: View) {
     private val white = Color.rgb(0xF4, 0xF5, 0xF6)
     private val grey = Color.rgb(0x8A, 0x92, 0x9C)
     private val red = Color.rgb(0xE8, 0x1C, 0x24)
+    private val orange = Color.rgb(0xFF, 0x8C, 0x1A)
     private val coldBlue = Color.rgb(0x1E, 0x6F, 0xD9)
     private val hotRed = Color.rgb(0xD3, 0x2F, 0x2F)
     private val okGreen = Color.rgb(0x2E, 0xA0, 0x4A)
@@ -158,7 +160,8 @@ class MTempGauge(private val view: View) {
 
     // ── Каждый кадр: стрелки и цифры ─────────────────────────────────
 
-    fun draw(c: Canvas, s: Float, engineC: Float?, gearboxC: Float?, engineColor: Int) {
+    /** [gearboxCoolantC] — ОЖ по данным КПП (7E1 0105): оранжевая стрелка на шкале КПП. */
+    fun draw(c: Canvas, s: Float, engineC: Float?, gearboxC: Float?, gearboxCoolantC: Float?, engineColor: Int) {
         val cx = gx()
         val cy = gy(s)
         val ro = R_RING_OUT * s
@@ -168,9 +171,14 @@ class MTempGauge(private val view: View) {
         value(c, cx - READ_DX * s, cy, s, engineIcon, engineC, engineColor)
         value(c, cx + READ_DX * s, cy, s, gearboxIcon, gearboxC, gearboxColor(gearboxC))
 
+        // ОЖ по данным КПП — оранжевая стрелка на шкале КПП, под красной стрелкой масла.
+        stroke.strokeCap = Paint.Cap.BUTT
+        if (gearboxCoolantC != null) {
+            stroke.color = orange
+            needle(c, cx, cy, gbAngle(gearboxCoolantC.coerceIn(GB_MIN.toFloat(), GB_MAX.toFloat())), ri, ro, s)
+        }
         // По красной стрелке на половину — только на белом кольце.
         stroke.color = red
-        stroke.strokeCap = Paint.Cap.BUTT
         if (gearboxC != null) {
             val a = gbAngle(gearboxC.coerceIn(GB_MIN.toFloat(), GB_MAX.toFloat()))
             needle(c, cx, cy, a, ri, ro, s)

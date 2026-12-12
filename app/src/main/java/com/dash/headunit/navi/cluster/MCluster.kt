@@ -135,7 +135,7 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
         // Слева и справа — блоки как у «Тест» (знак ограничения — в карточке навигации).
         if (!m1) sides.drawSides(canvas, g, cx, cy, R_WELL * s, s, TRIP_GAP, leftBottom = false)
         val eng = engineC()
-        temps.draw(canvas, s, eng, CarHub.data?.gearboxTempC, eng?.let { engineTempColor(it, white) } ?: white)
+        temps.draw(canvas, s, eng, CarHub.data?.gearboxTempC, com.dash.headunit.elm.ElmHub.gearboxCoolantC(), eng?.let { engineTempColor(it, white) } ?: white)
     }
 
     /**
