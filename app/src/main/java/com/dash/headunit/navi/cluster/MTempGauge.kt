@@ -22,7 +22,7 @@ import com.dash.headunit.R
  *  - тёмный колодец с металлической кромкой, как у спидометра;
  *  - белое кольцо, разомкнутое снизу и разделённое сверху на две дуги
  *    (концы закруглены): левая — ОЖ двигателя 40–130 °C, правая — масло КПП
- *    0–120 °C, красная зона с 105 °C (поменяны местами 2026-12-12 по просьбе пользователя). Обе растут снизу вверх, к разделу: холодные синие зоны внизу,
+ *    0–105 °C (максимум), красная зона 95–105 °C (поменяны местами 2026-12-12 по просьбе пользователя). Обе растут снизу вверх, к разделу: холодные синие зоны внизу,
  *    красные зоны перегрева сходятся наверху;
  *  - по толстой красной стрелке на каждую половину — только на белом кольце;
  *    на шкале КПП ещё оранжевая — ОЖ по данным блока КПП (7E1 0105);
@@ -119,7 +119,7 @@ class MTempGauge(private val view: View) {
         arc(c, cx, cy, band, 5f * s, engAngle(ENG_OK_FROM), engAngle(ENG_OK_TO), okGreen)
         arc(c, cx, cy, band, 5f * s, engAngle(ENG_HOT), engAngle(ENG_MAX), hotRed)
         arc(c, cx, cy, band, 5f * s, gbAngle(GB_MIN), gbAngle(GB_COLD), coldBlue)
-        arc(c, cx, cy, band, 5f * s, gbAngle(GB_HOT), gbAngle(GB_MAX), hotRed)
+        arc(c, cx, cy, band, 5f * s, gbAngle(GB_WARN), gbAngle(GB_MAX), hotRed)
 
         val tickCol = if (night) Color.rgb(0xB4, 0xB8, 0xBE) else Color.rgb(0x12, 0x13, 0x15)
         val r0 = ro - 8f * s
@@ -151,8 +151,8 @@ class MTempGauge(private val view: View) {
         text.color = if (night) Color.rgb(0xCC, 0xD0, 0xD5) else Color.rgb(0x10, 0x11, 0x13)
         text.textSize = 20f * s
         for (n in ENG_MIN..ENG_MAX step 20) label(c, cx, cy, engAngle(n), ro - 19f * s, n.toString())
-        // КПП — на короткой правой половине: подписи через 40, через 20 тесно.
-        for (n in GB_MIN..GB_MAX step 40) label(c, cx, cy, gbAngle(n), ro - 19f * s, n.toString())
+        // КПП: подписи через 20 (0..100), конец шкалы — 105.
+        for (n in GB_MIN..GB_MAX step 20) label(c, cx, cy, gbAngle(n), ro - 19f * s, n.toString())
     }
 
     private fun tick(c: Canvas, cx: Float, cy: Float, deg: Float, r0: Float, k: Int, s: Float) {
@@ -291,9 +291,10 @@ class MTempGauge(private val view: View) {
         const val ENG_OK_FROM = 84
         const val ENG_OK_TO = 105
         const val GB_MIN = 0
-        const val GB_MAX = 120
+        /** Конец шкалы КПП — максимум масла DCT 105 °C (со слов пользователя). */
+        const val GB_MAX = 105
         const val GB_COLD = 20
-        /** Максимум масла КПП — 105 °C: от него красная зона; с [GB_WARN] цифры жёлтые. */
+        /** Цифры КПП: с [GB_WARN] жёлтые (и красная зона шкалы), с [GB_HOT] — красные. */
         const val GB_HOT = 105
         const val GB_WARN = 95
         /** Цифры в центре прибора: смещение колонок, значок (верх) и строка значения, от центра; размер цифр. */
