@@ -148,16 +148,19 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
     /**
      * Сверху слева: дата, за ней крупные часы — строка прижата правым краем
      * к границе тёмного градиента за левыми дугами (улица — в карточке навигации).
+     * Без часов (тема «M» — часы в разрыве шкалы) на их месте температура за бортом.
      */
     private fun drawTopBar(c: Canvas, s: Float, cx: Float, cy: Float, r: Float, withClock: Boolean = true) {
         val now = java.util.Date()
         val y = BAR_TOP_Y * s
         val day = date.format(now)
-        val time = if (withClock) clock.format(now) else ""
+        // За бортом: приборка (a006), запасной — данные машины.
+        val time = if (withClock) clock.format(now)
+        else (ClusterPps.outsideTempC() ?: CarHub.data?.outsideTempC)?.let { "${Math.round(it)}°C" } ?: "--°C"
         text.textSize = 32f * s
-        bold.textSize = 60f * s
+        bold.textSize = (if (withClock) 60f else 48f) * s
         val dw = text.measureText(day)
-        val gap = if (withClock) 24f * s else 0f
+        val gap = 24f * s
         val width = dw + gap + bold.measureText(time)
         // Левая граница круга градиента ([drawSide]) на середине высоты часов.
         val gr = r * (1 + SIDE_OUT)
