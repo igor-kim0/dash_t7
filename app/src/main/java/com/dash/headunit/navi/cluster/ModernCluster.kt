@@ -156,7 +156,7 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
         val day = date.format(now)
         // За бортом: приборка (a006), запасной — данные машины.
         val time = if (withClock) clock.format(now)
-        else (ClusterPps.outsideTempC() ?: CarHub.data?.outsideTempC)?.let { "${Math.round(it)}°C" } ?: "--°C"
+        else (ClusterPps.outsideTempC() ?: CarHub.data?.outsideTempC)?.let { "${Math.round(it)}°" } ?: "--°"
         text.textSize = 32f * s
         bold.textSize = (if (withClock) 60f else 48f) * s
         val dw = text.measureText(day)
@@ -832,7 +832,7 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
         /** «Тест»: зазор от строки даты/часов до границы градиента (меньше 0 — заходит на градиент). */
         const val TOP_BAR_GAP = -20f
         /** «M»: зазор от строки даты/температуры до края колодца спидометра, px@720. */
-        const val WELL_BAR_GAP = 40f
+        const val WELL_BAR_GAP = 120f
         /** «Тест»: карточка навигации справа — по высоте круга. */
         const val CARD_TOP = 90f
         const val CARD_BOTTOM = 580f
