@@ -17,15 +17,15 @@ import com.dash.headunit.R
 
 /**
  * Прибор температур для приборки «M» — внизу слева, вместо списка поездки
- * (по мотивам термоманометра: две шкалы на одном циферблате).
+ * (две шкалы на одном циферблате, половинками).
  *
  *  - тёмный колодец с металлической кромкой, как у спидометра;
- *  - белое кольцо, разомкнутое снизу (лепестки на концах): внешняя шкала —
- *    двигатель 40–130 °C, по краю синяя (холодный) и красная (перегрев) дуги;
- *    красная стрелка видна только на кольце;
- *  - внутри, на тёмном, вторая шкала — масло КПП −20–140 °C, светлые риски,
- *    тонкая белая стрелка от центра;
- *  - в разрыве снизу — цифрами: значок двигателя и °C, значок коробки и °C;
+ *  - белое кольцо, разомкнутое снизу и разделённое сверху на две дуги
+ *    (лепестки на концах): левая — масло КПП −20–140 °C, правая — ОЖ двигателя
+ *    40–130 °C. Обе растут снизу вверх, к разделу: холодные синие зоны внизу,
+ *    красные зоны перегрева сходятся наверху;
+ *  - по красной стрелке от центра на каждую половину;
+ *  - в разрыве снизу — цифрами: слева значок коробки и °C, справа двигателя;
  *  - в разрыве снизу загораются штатные лампы (стояночный, AUTO HOLD).
  *
  * Ночью кольцо тёмное, риски и цифры светлые — как у спидометра.
@@ -91,10 +91,11 @@ class MTempGauge(private val view: View) {
         stroke.shader = null
         stroke.strokeCap = Paint.Cap.BUTT
 
-        // Кольцо внешней шкалы (двигатель).
+        // Кольцо: две дуги — слева КПП, справа двигатель.
         val ro = R_RING_OUT * s
         val ri = R_RING_IN * s
-        ringPath(cx, cy, ro, ri, s)
+        ringPath(cx, cy, ro, ri, s, GB_FROM - RING_PAD, GB_TO + RING_PAD)
+        ringPath(cx, cy, ro, ri, s, ENG_TO - RING_PAD, ENG_FROM + RING_PAD, append = true)
         fill.shader = RadialGradient(
             cx, cy, ro,
             if (night) intArrayOf(Color.rgb(0x0C, 0x0D, 0x0F), Color.rgb(0x16, 0x18, 0x1B), Color.rgb(0x0D, 0x0E, 0x10))
@@ -111,11 +112,14 @@ class MTempGauge(private val view: View) {
         val band = ro - 4f * s
         arc(c, cx, cy, band, 5f * s, engAngle(ENG_MIN), engAngle(ENG_COLD), coldBlue)
         arc(c, cx, cy, band, 5f * s, engAngle(ENG_HOT), engAngle(ENG_MAX), hotRed)
+        arc(c, cx, cy, band, 5f * s, gbAngle(GB_MIN), gbAngle(GB_COLD), coldBlue)
+        arc(c, cx, cy, band, 5f * s, gbAngle(GB_HOT), gbAngle(GB_MAX), hotRed)
 
-        // Риски двигателя: 20 — длинные, 10 — средние, 5 — короткие.
         val tickCol = if (night) Color.rgb(0xB4, 0xB8, 0xBE) else Color.rgb(0x12, 0x13, 0x15)
+        val r0 = ro - 8f * s
         stroke.color = tickCol
         stroke.strokeCap = Paint.Cap.BUTT
+        // Двигатель: 20 — длинные, 10 — средние, 5 — короткие.
         var t = ENG_MIN
         while (t <= ENG_MAX) {
             val k = when {
@@ -123,34 +127,30 @@ class MTempGauge(private val view: View) {
                 t % 10 == 0 -> 1
                 else -> 2
             }
-            stroke.strokeWidth = floatArrayOf(3f, 2.2f, 1.5f)[k] * s
-            val len = floatArrayOf(8f, 6f, 4f)[k] * s
-            val r0 = ro - 8f * s
-            line(c, cx, cy, engAngle(t), r0, r0 - len)
+            tick(c, cx, cy, engAngle(t), r0, k, s)
             t += 5
+        }
+        // КПП: 40 — длинные, 20 — средние, 10 — короткие.
+        t = GB_MIN
+        while (t <= GB_MAX) {
+            val k = when {
+                (t - GB_MIN) % 40 == 0 -> 0
+                (t - GB_MIN) % 20 == 0 -> 1
+                else -> 2
+            }
+            tick(c, cx, cy, gbAngle(t), r0, k, s)
+            t += 10
         }
         text.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         text.color = if (night) Color.rgb(0xCC, 0xD0, 0xD5) else Color.rgb(0x10, 0x11, 0x13)
         text.textSize = 20f * s
         for (n in ENG_MIN..ENG_MAX step 20) label(c, cx, cy, engAngle(n), ro - 19f * s, n.toString())
+        for (n in GB_MIN..GB_MAX step 40) label(c, cx, cy, gbAngle(n), ro - 19f * s, n.toString())
+    }
 
-        // Внутренняя шкала (КПП) — светлые риски по тёмному.
-        val rt = R_INNER_TICKS * s
-        arc(c, cx, cy, rt + 2f * s, 3f * s, gbAngle(GB_MIN), gbAngle(GB_COLD), coldBlue)
-        arc(c, cx, cy, rt + 2f * s, 3f * s, gbAngle(GB_HOT), gbAngle(GB_MAX), hotRed)
-        stroke.color = Color.rgb(0x9A, 0xA0, 0xA8)
-        t = GB_MIN
-        while (t <= GB_MAX) {
-            val major = (t - GB_MIN) % 40 == 0
-            stroke.strokeWidth = (if (major) 2.2f else 1.4f) * s
-            line(c, cx, cy, gbAngle(t), rt, rt - (if (major) 9f else 5f) * s)
-            t += 10
-        }
-        text.typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
-        text.color = Color.rgb(0xB4, 0xB8, 0xBE)
-        text.textSize = 17f * s
-        // Подписи 20, 60, 100 — у концов шкалы место занято цифрами показаний.
-        for (n in GB_MIN + 40..GB_MAX - 40 step 40) label(c, cx, cy, gbAngle(n), rt - 13f * s, n.toString())
+    private fun tick(c: Canvas, cx: Float, cy: Float, deg: Float, r0: Float, k: Int, s: Float) {
+        stroke.strokeWidth = floatArrayOf(3f, 2.2f, 1.5f)[k] * s
+        line(c, cx, cy, deg, r0, r0 - floatArrayOf(8f, 6f, 4f)[k] * s)
     }
 
     // ── Каждый кадр: стрелки и цифры ─────────────────────────────────
@@ -161,25 +161,20 @@ class MTempGauge(private val view: View) {
         val ro = R_RING_OUT * s
         val ri = R_RING_IN * s
 
-        // Цифрами — в разрыве снизу: двигатель слева, КПП справа.
-        value(c, cx - READ_DX * s, cy, s, engineIcon, engineC, engineColor)
-        value(c, cx + READ_DX * s, cy, s, gearboxIcon, gearboxC, gearboxColor(gearboxC))
+        // Цифрами — в разрыве снизу: КПП слева, двигатель справа (как половины шкалы).
+        value(c, cx - READ_DX * s, cy, s, gearboxIcon, gearboxC, gearboxColor(gearboxC))
+        value(c, cx + READ_DX * s, cy, s, engineIcon, engineC, engineColor)
 
-        // КПП — тонкая светлая стрелка от центра.
+        // По красной стрелке на половину: от центра через кольцо.
+        stroke.color = red
+        stroke.strokeCap = Paint.Cap.ROUND
         if (gearboxC != null) {
             val a = gbAngle(gearboxC.coerceIn(GB_MIN.toFloat(), GB_MAX.toFloat()))
-            stroke.color = white
-            stroke.strokeCap = Paint.Cap.ROUND
-            stroke.strokeWidth = 3f * s
-            line(c, cx, cy, a, -10f * s, (R_INNER_TICKS - 4f) * s)
+            needle(c, cx, cy, a, ri, ro, s)
         }
-        // Двигатель — красная стрелка только на кольце.
         if (engineC != null) {
             val a = engAngle(engineC.coerceIn(ENG_MIN.toFloat(), ENG_MAX.toFloat()))
-            stroke.color = red
-            stroke.strokeCap = Paint.Cap.BUTT
-            stroke.strokeWidth = 5f * s
-            line(c, cx, cy, a, ri - 2f * s, ro - 2f * s)
+            needle(c, cx, cy, a, ri, ro, s)
         }
         // Колпачок оси.
         fill.color = Color.rgb(0x2A, 0x2D, 0x33)
@@ -188,6 +183,14 @@ class MTempGauge(private val view: View) {
         stroke.strokeWidth = 1.5f * s
         c.drawCircle(cx, cy, 9f * s, stroke)
         stroke.strokeCap = Paint.Cap.BUTT
+    }
+
+    /** Стрелка: тонкая по тёмному от оси, толще на кольце. Цвет — [stroke]. */
+    private fun needle(c: Canvas, cx: Float, cy: Float, a: Float, ri: Float, ro: Float, s: Float) {
+        stroke.strokeWidth = 3f * s
+        line(c, cx, cy, a, 0f, ri)
+        stroke.strokeWidth = 5f * s
+        line(c, cx, cy, a, ri - 2f * s, ro - 3f * s)
     }
 
     private fun value(c: Canvas, x: Float, cy: Float, s: Float, icon: Drawable?, v: Float?, color: Int) {
@@ -215,8 +218,10 @@ class MTempGauge(private val view: View) {
 
     // ── Геометрия ────────────────────────────────────────────────────
 
-    private fun engAngle(t: Number) = START + (t.toFloat() - ENG_MIN) / (ENG_MAX - ENG_MIN) * SWEEP
-    private fun gbAngle(t: Number) = START + (t.toFloat() - GB_MIN) / (GB_MAX - GB_MIN) * SWEEP
+    /** Двигатель — справа, растёт против часовой (снизу вверх): ENG_FROM → ENG_TO. */
+    private fun engAngle(t: Number) = ENG_FROM + (t.toFloat() - ENG_MIN) / (ENG_MAX - ENG_MIN) * (ENG_TO - ENG_FROM)
+    /** КПП — слева, растёт по часовой (снизу вверх): GB_FROM → GB_TO. */
+    private fun gbAngle(t: Number) = GB_FROM + (t.toFloat() - GB_MIN) / (GB_MAX - GB_MIN) * (GB_TO - GB_FROM)
 
     private fun line(c: Canvas, cx: Float, cy: Float, deg: Float, r0: Float, r1: Float) {
         val a = Math.toRadians(deg.toDouble())
@@ -245,13 +250,14 @@ class MTempGauge(private val view: View) {
         c.drawText(s, cx + cos * tr, cy + sin * tr - (fm.ascent + fm.descent) / 2, text)
     }
 
-    /** Контур кольца: на концах (RING_PAD°) кромки сходятся к середине лепестком. */
-    private fun ringPath(cx: Float, cy: Float, ro: Float, ri: Float, s: Float) {
+    /**
+     * Контур дуги кольца [a0]..[a1] (° по часовой): на концах (RING_PAD°) кромки
+     * сходятся к середине лепестком. [append] — добавить к [path], не сбрасывая.
+     */
+    private fun ringPath(cx: Float, cy: Float, ro: Float, ri: Float, s: Float, a0: Float, a1: Float, append: Boolean = false) {
         val mid = (ro + ri) / 2f
         val half = (ro - ri) / 2f
         val tip = 1.5f * s
-        val a0 = START - RING_PAD
-        val a1 = START + SWEEP + RING_PAD
         val steps = (a1 - a0).toInt()
         fun halfAt(a: Float): Float {
             val d = (minOf(a - a0, a1 - a) / RING_PAD).coerceIn(0f, 1f)
@@ -259,7 +265,7 @@ class MTempGauge(private val view: View) {
             val k = d * d * (3 - 2 * d)
             return tip + (half - tip) * k
         }
-        path.reset()
+        if (!append) path.reset()
         for (i in 0..steps) {
             val a = a0 + (a1 - a0) * i / steps
             val rad = Math.toRadians(a.toDouble())
@@ -284,7 +290,6 @@ class MTempGauge(private val view: View) {
         const val R_WELL = 202f
         const val R_RING_OUT = 186f
         const val R_RING_IN = 126f
-        const val R_INNER_TICKS = 116f
         /**
          * Шкала: начало (° по часовой от «3 часов») и размах; разрыв снизу — под штатные лампы.
          * Несимметрично: правый конец (8°) поднят над лампами стояночного/AUTO HOLD,
@@ -298,6 +303,12 @@ class MTempGauge(private val view: View) {
         const val START = 140f
         const val SWEEP = 228f
         const val RING_PAD = 10f
+        /** Раздел половин сверху (270°): концы шкал отступают на SPLIT_GAP, лепестки почти смыкаются. */
+        const val SPLIT_GAP = 12f
+        const val GB_FROM = START
+        const val GB_TO = 270f - SPLIT_GAP
+        const val ENG_FROM = START + SWEEP
+        const val ENG_TO = 270f + SPLIT_GAP
         const val ENG_MIN = 40
         const val ENG_MAX = 130
         const val ENG_COLD = 60
