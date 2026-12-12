@@ -21,7 +21,7 @@ import com.dash.headunit.R
  *
  *  - тёмный колодец с металлической кромкой, как у спидометра;
  *  - белое кольцо, разомкнутое снизу и разделённое сверху на две дуги
- *    (лепестки на концах): левая — масло КПП −20–140 °C, правая — ОЖ двигателя
+ *    (концы закруглены): левая — масло КПП −20–140 °C, правая — ОЖ двигателя
  *    40–130 °C. Обе растут снизу вверх, к разделу: холодные синие зоны внизу,
  *    красные зоны перегрева сходятся наверху;
  *  - по красной стрелке от центра на каждую половину;
@@ -94,8 +94,8 @@ class MTempGauge(private val view: View) {
         // Кольцо: две дуги — слева КПП, справа двигатель.
         val ro = R_RING_OUT * s
         val ri = R_RING_IN * s
-        ringPath(cx, cy, ro, ri, s, GB_FROM - RING_PAD, GB_TO + RING_PAD)
-        ringPath(cx, cy, ro, ri, s, ENG_TO - RING_PAD, ENG_FROM + RING_PAD, append = true)
+        ringPath(cx, cy, ro, ri, GB_FROM - RING_PAD, GB_TO + RING_PAD)
+        ringPath(cx, cy, ro, ri, ENG_TO - RING_PAD, ENG_FROM + RING_PAD, append = true)
         fill.shader = RadialGradient(
             cx, cy, ro,
             if (night) intArrayOf(Color.rgb(0x0C, 0x0D, 0x0F), Color.rgb(0x16, 0x18, 0x1B), Color.rgb(0x0D, 0x0E, 0x10))
@@ -251,36 +251,33 @@ class MTempGauge(private val view: View) {
     }
 
     /**
-     * Контур дуги кольца [a0]..[a1] (° по часовой): на концах (RING_PAD°) кромки
-     * сходятся к середине лепестком. [append] — добавить к [path], не сбрасывая.
+     * Контур дуги кольца [a0]..[a1] (° по часовой) с закруглёнными концами:
+     * полукруг радиусом в полуширину кольца, целиком внутри [a0]..[a1].
+     * [append] — добавить к [path], не сбрасывая.
      */
-    private fun ringPath(cx: Float, cy: Float, ro: Float, ri: Float, s: Float, a0: Float, a1: Float, append: Boolean = false) {
+    private fun ringPath(cx: Float, cy: Float, ro: Float, ri: Float, a0: Float, a1: Float, append: Boolean = false) {
         val mid = (ro + ri) / 2f
         val half = (ro - ri) / 2f
-        val tip = 1.5f * s
-        val steps = (a1 - a0).toInt()
-        fun halfAt(a: Float): Float {
-            val d = (minOf(a - a0, a1 - a) / RING_PAD).coerceIn(0f, 1f)
-            if (d >= 1f) return half
-            val k = d * d * (3 - 2 * d)
-            return tip + (half - tip) * k
-        }
+        val cap = Math.toDegrees((half / mid).toDouble()).toFloat()
+        val c0 = a0 + cap
+        val c1 = a1 - cap
         if (!append) path.reset()
-        for (i in 0..steps) {
-            val a = a0 + (a1 - a0) * i / steps
-            val rad = Math.toRadians(a.toDouble())
-            val r = mid + halfAt(a)
-            val x = cx + Math.cos(rad).toFloat() * r
-            val y = cy + Math.sin(rad).toFloat() * r
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        for (i in steps downTo 0) {
-            val a = a0 + (a1 - a0) * i / steps
-            val rad = Math.toRadians(a.toDouble())
-            val r = mid - halfAt(a)
-            path.lineTo(cx + Math.cos(rad).toFloat() * r, cy + Math.sin(rad).toFloat() * r)
-        }
+        oval.set(cx - ro, cy - ro, cx + ro, cy + ro)
+        path.arcTo(oval, c0, c1 - c0, true)
+        capArc(cx, cy, mid, half, c1, c1)
+        oval.set(cx - ri, cy - ri, cx + ri, cy + ri)
+        path.arcTo(oval, c1, c0 - c1)
+        capArc(cx, cy, mid, half, c0, c0 + 180f)
         path.close()
+    }
+
+    /** Полукруг конца кольца: центр на средней линии под углом [at], от направления [from] на 180° по часовой. */
+    private fun capArc(cx: Float, cy: Float, mid: Float, half: Float, at: Float, from: Float) {
+        val a = Math.toRadians(at.toDouble())
+        val x = cx + Math.cos(a).toFloat() * mid
+        val y = cy + Math.sin(a).toFloat() * mid
+        oval.set(x - half, y - half, x + half, y + half)
+        path.arcTo(oval, from, 180f)
     }
 
     companion object {
@@ -303,7 +300,7 @@ class MTempGauge(private val view: View) {
         const val START = 140f
         const val SWEEP = 228f
         const val RING_PAD = 10f
-        /** Раздел половин сверху (270°): концы шкал отступают на SPLIT_GAP, лепестки почти смыкаются. */
+        /** Раздел половин сверху (270°): концы шкал отступают на SPLIT_GAP, закруглённые концы почти смыкаются. */
         const val SPLIT_GAP = 12f
         const val GB_FROM = START
         const val GB_TO = 270f - SPLIT_GAP
