@@ -166,7 +166,10 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
         val gr = r * (1 + SIDE_OUT)
         val dy = cy - (y - 22f * s)
         val edge = if (dy < gr) cx - r * GLOW_SHIFT - Math.sqrt((gr * gr - dy * dy).toDouble()).toFloat() else view.width.toFloat()
-        val left = (edge - TOP_BAR_GAP * s - width).coerceAtLeast(EDGE * s)
+        // «M» (без часов, без левых дуг): ближе к колодцу спидометра — до его края на этой высоте.
+        val wellEdge = if (dy < r) cx - Math.sqrt((r * r - dy * dy).toDouble()).toFloat() - WELL_BAR_GAP * s else edge
+        val right = if (withClock) edge - TOP_BAR_GAP * s else wellEdge
+        val left = (right - width).coerceAtLeast(EDGE * s)
         text.color = grey
         text.textAlign = Paint.Align.LEFT
         c.drawText(day, left, y, text)
@@ -828,6 +831,8 @@ class ModernCluster(private val view: ClusterGuidanceView, private val full: Boo
         const val BAR_TOP_Y = 130f
         /** «Тест»: зазор от строки даты/часов до границы градиента (меньше 0 — заходит на градиент). */
         const val TOP_BAR_GAP = -20f
+        /** «M»: зазор от строки даты/температуры до края колодца спидометра, px@720. */
+        const val WELL_BAR_GAP = 40f
         /** «Тест»: карточка навигации справа — по высоте круга. */
         const val CARD_TOP = 90f
         const val CARD_BOTTOM = 580f
