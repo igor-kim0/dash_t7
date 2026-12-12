@@ -97,8 +97,10 @@ class MTempGauge(private val view: View) {
         // Кольцо: две дуги — слева двигатель, справа КПП.
         val ro = R_RING_OUT * s
         val ri = R_RING_IN * s
-        ringArcPath(path, oval, cx, cy, ro, ri, ENG_FROM - RING_PAD, ENG_TO + RING_PAD, (ro - ri) / 2f)
-        ringArcPath(path, oval, cx, cy, ro, ri, GB_TO - RING_PAD, GB_FROM + RING_PAD, (ro - ri) / 2f, append = true)
+        // Концы — прямые торцы со скруглёнными углами, как у спидометра ([MCluster.RING_CORNER]).
+        val corner = MCluster.RING_CORNER * s
+        ringArcPath(path, oval, cx, cy, ro, ri, ENG_FROM - RING_PAD, ENG_TO + RING_PAD, corner)
+        ringArcPath(path, oval, cx, cy, ro, ri, GB_TO - RING_PAD, GB_FROM + RING_PAD, corner, append = true)
         fill.shader = RadialGradient(
             cx, cy, ro,
             if (night) intArrayOf(Color.rgb(0x0C, 0x0D, 0x0F), Color.rgb(0x16, 0x18, 0x1B), Color.rgb(0x0D, 0x0E, 0x10))
@@ -174,8 +176,11 @@ class MTempGauge(private val view: View) {
         // ОЖ по данным КПП — оранжевая стрелка на шкале КПП, под красной стрелкой масла.
         stroke.strokeCap = Paint.Cap.BUTT
         if (gearboxCoolantC != null) {
+            // Меньше красной: тоньше и только внешняя половина кольца (у рисок).
             stroke.color = orange
-            needle(c, cx, cy, gbAngle(gearboxCoolantC.coerceIn(GB_MIN.toFloat(), GB_MAX.toFloat())), ri, ro, s)
+            stroke.strokeWidth = 5f * s
+            line(c, cx, cy, gbAngle(gearboxCoolantC.coerceIn(GB_MIN.toFloat(), GB_MAX.toFloat())),
+                (ri + ro) / 2f, ro - 2f * s)
         }
         // По красной стрелке на половину — только на белом кольце.
         stroke.color = red
