@@ -95,8 +95,8 @@ class MTempGauge(private val view: View) {
         // Кольцо: две дуги — слева КПП, справа двигатель.
         val ro = R_RING_OUT * s
         val ri = R_RING_IN * s
-        ringPath(cx, cy, ro, ri, GB_FROM - RING_PAD, GB_TO + RING_PAD)
-        ringPath(cx, cy, ro, ri, ENG_TO - RING_PAD, ENG_FROM + RING_PAD, append = true)
+        ringArcPath(path, oval, cx, cy, ro, ri, GB_FROM - RING_PAD, GB_TO + RING_PAD, (ro - ri) / 2f)
+        ringArcPath(path, oval, cx, cy, ro, ri, ENG_TO - RING_PAD, ENG_FROM + RING_PAD, (ro - ri) / 2f, append = true)
         fill.shader = RadialGradient(
             cx, cy, ro,
             if (night) intArrayOf(Color.rgb(0x0C, 0x0D, 0x0F), Color.rgb(0x16, 0x18, 0x1B), Color.rgb(0x0D, 0x0E, 0x10))
@@ -241,36 +241,6 @@ class MTempGauge(private val view: View) {
         val hh = (fm.descent - fm.ascent) * 0.36f
         val tr = r - (Math.abs(cos) * hw + Math.abs(sin) * hh)
         c.drawText(s, cx + cos * tr, cy + sin * tr - (fm.ascent + fm.descent) / 2, text)
-    }
-
-    /**
-     * Контур дуги кольца [a0]..[a1] (° по часовой) с закруглёнными концами:
-     * полукруг радиусом в полуширину кольца, целиком внутри [a0]..[a1].
-     * [append] — добавить к [path], не сбрасывая.
-     */
-    private fun ringPath(cx: Float, cy: Float, ro: Float, ri: Float, a0: Float, a1: Float, append: Boolean = false) {
-        val mid = (ro + ri) / 2f
-        val half = (ro - ri) / 2f
-        val cap = Math.toDegrees((half / mid).toDouble()).toFloat()
-        val c0 = a0 + cap
-        val c1 = a1 - cap
-        if (!append) path.reset()
-        oval.set(cx - ro, cy - ro, cx + ro, cy + ro)
-        path.arcTo(oval, c0, c1 - c0, true)
-        capArc(cx, cy, mid, half, c1, c1)
-        oval.set(cx - ri, cy - ri, cx + ri, cy + ri)
-        path.arcTo(oval, c1, c0 - c1)
-        capArc(cx, cy, mid, half, c0, c0 + 180f)
-        path.close()
-    }
-
-    /** Полукруг конца кольца: центр на средней линии под углом [at], от направления [from] на 180° по часовой. */
-    private fun capArc(cx: Float, cy: Float, mid: Float, half: Float, at: Float, from: Float) {
-        val a = Math.toRadians(at.toDouble())
-        val x = cx + Math.cos(a).toFloat() * mid
-        val y = cy + Math.sin(a).toFloat() * mid
-        oval.set(x - half, y - half, x + half, y + half)
-        path.arcTo(oval, from, 180f)
     }
 
     companion object {

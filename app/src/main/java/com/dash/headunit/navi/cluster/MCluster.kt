@@ -26,7 +26,7 @@ import com.dash.headunit.widgets.gearUnknownRaw
  * Тема приборки «M» (дисплей 1, 1920×720): один спидометр по центру.
  *
  *  - тёмный колодец с металлической кромкой;
- *  - узкое белое кольцо-шкала 0–200 км/ч, разомкнутое снизу (концы — сужающиеся лепестки, в разрыве часы), чёрные риски и цифры;
+ *  - узкое белое кольцо-шкала 0–200 км/ч, разомкнутое снизу (торцы со скруглёнными углами, в разрыве часы), чёрные риски и цифры;
  *  - прямоугольная красная стрелка видна только на кольце — центр закрыт экраном;
  *  - по краю экрана — тахометр: мелкие цифры 0–8 (тыс. об/мин) на дуге
  *    напротив 30–170 км/ч, по дуге ходит белый маркер оборотов;
@@ -259,10 +259,9 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
             else intArrayOf(Color.rgb(0xB8, 0xBC, 0xC0), Color.rgb(0xF2, 0xF3, 0xF4), Color.rgb(0xF6, 0xF7, 0xF8), Color.rgb(0xC4, 0xC7, 0xCB)),
             floatArrayOf(ri / ro, (ri / ro + 1f) / 2f - 0.05f, (ri / ro + 1f) / 2f + 0.05f, 1f), Shader.TileMode.CLAMP
         )
-        // Кольцо разомкнуто снизу: за 0 и MAX оно ещё на RING_PAD градусов
-        // плавно сужается к средней линии в острый лепесток — разрыв без
-        // рубленых торцов; в разрыве — тёмный колодец и часы.
-        ringPath(cx, cy, ro, ri)
+        // Кольцо разомкнуто снизу: за 0 и MAX оно ещё на RING_PAD градусов,
+        // торцы со скруглёнными углами (RING_CORNER); в разрыве — тёмный колодец и часы.
+        ringArcPath(needlePath, oval, cx, cy, ro, ri, START - RING_PAD, START + SWEEP + RING_PAD, RING_CORNER * s)
         stroke.style = Paint.Style.FILL
         c.drawPath(needlePath, stroke)
         stroke.style = Paint.Style.STROKE
@@ -326,43 +325,6 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
         stroke.color = Color.argb(0x40, 255, 255, 255)
         val ly = cy + INFO_LINE * s
         c.drawLine(cx - 150f * s, ly, cx + 150f * s, ly, stroke)
-    }
-
-    /**
-     * Контур кольца в [needlePath]: внешняя дуга туда, внутренняя обратно;
-     * на концах (RING_PAD°) обе кромки сходятся к средней линии
-     * (smoothstep) до ширины RING_TIP.
-     */
-    private fun ringPath(cx: Float, cy: Float, ro: Float, ri: Float) {
-        val mid = (ro + ri) / 2f
-        val half = (ro - ri) / 2f
-        val tip = RING_TIP / 2f * view.height / 720f
-        val a0 = START - RING_PAD
-        val a1 = START + SWEEP + RING_PAD
-        val steps = ((a1 - a0) / 1f).toInt()
-        fun halfAt(a: Float): Float {
-            val d = minOf(a - a0, a1 - a) / RING_PAD
-            if (d >= 1f) return half
-            val t = d.coerceIn(0f, 1f)
-            val k = t * t * (3 - 2 * t)
-            return tip + (half - tip) * k
-        }
-        needlePath.reset()
-        for (i in 0..steps) {
-            val a = a0 + (a1 - a0) * i / steps
-            val r = mid + halfAt(a)
-            val rad = Math.toRadians(a.toDouble())
-            val x = cx + Math.cos(rad).toFloat() * r
-            val y = cy + Math.sin(rad).toFloat() * r
-            if (i == 0) needlePath.moveTo(x, y) else needlePath.lineTo(x, y)
-        }
-        for (i in steps downTo 0) {
-            val a = a0 + (a1 - a0) * i / steps
-            val r = mid - halfAt(a)
-            val rad = Math.toRadians(a.toDouble())
-            needlePath.lineTo(cx + Math.cos(rad).toFloat() * r, cy + Math.sin(rad).toFloat() * r)
-        }
-        needlePath.close()
     }
 
     // ── Подсветка режима ──────────────────────────────────────────────
@@ -586,10 +548,14 @@ class MCluster(private val view: ClusterGuidanceView, private val m1: Boolean = 
         const val RPM_DIGITS = 42f
         /** Как часто перечитывать день/ночь ГУ, мс. */
         const val NIGHT_POLL_MS = 5000L
-        /** Кольцо продолжается за 0 и MAX на столько градусов, сужаясь в лепесток. */
-        const val RING_PAD = 14f
-        /** Ширина острия лепестка, px. */
-        const val RING_TIP = 3f
+        /**
+         * Кольцо продолжается за 0 и MAX на столько градусов — чтобы «200»
+         * поместилось до торца. Больше нельзя: внешний скруглённый угол уйдёт
+         * ниже экрана (внешний край на y 720 — при ≈116°/64°).
+         */
+        const val RING_PAD = 7f
+        /** Радиус скругления углов торцов кольца, px@720 (у прибора температур — полукруг). */
+        const val RING_CORNER = 16f
         /**
          * Центр и радиусы, px дисплея 1920×720. За счёт разрыва круг опущен:
          * низ колодца уходит за край экрана, концы кольца — выше y = 720.
