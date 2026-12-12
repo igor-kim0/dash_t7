@@ -2310,10 +2310,13 @@ class MainActivity : AppCompatActivity() {
         val temps = if (half) (36..64).toList() else (32..60 step 2).toList() // °C × 2
         fun tempLabel(i: Int) = if (i == 0) getString(R.string.cc_start_keep)
             else (temps[i - 1] / 2f).let { if (it % 1f == 0f) "${it.toInt()}°" else "%.1f°".format(it) }
-        for (item in listOf(ClimateControlView.Item.TEMP_DRIVER, ClimateControlView.Item.TEMP_PASS)) {
+        for ((item, label) in listOf(
+            ClimateControlView.Item.TEMP_DRIVER to R.string.cc_start_temp_driver,
+            ClimateControlView.Item.TEMP_PASS to R.string.cc_start_temp_pass
+        )) {
             val saved = values[item] ?: 0
             val idx = if (saved == 0) 0 else temps.indexOfFirst { it >= saved }.let { if (it < 0) temps.size else it + 1 }
-            list.stepper(R.drawable.ic_thermo, getString(item.labelRes), null, idx, 0..temps.size, ::tempLabel) {
+            list.stepper(R.drawable.ic_thermo, getString(label), null, idx, 0..temps.size, ::tempLabel) {
                 values[item] = if (it == 0) 0 else temps[it - 1]
             }
         }
